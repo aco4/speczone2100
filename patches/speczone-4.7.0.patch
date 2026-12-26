@@ -1,9 +1,3 @@
-diff --git a/3rdparty/GameNetworkingSockets b/3rdparty/GameNetworkingSockets
---- a/3rdparty/GameNetworkingSockets
-+++ b/3rdparty/GameNetworkingSockets
-@@ -1 +1 @@
--Subproject commit 71be7efe3b309c11fb1ae4d12c16cf6eff9beb73
-+Subproject commit 71be7efe3b309c11fb1ae4d12c16cf6eff9beb73-dirty
 diff --git a/CMakeLists.txt b/CMakeLists.txt
 index 5012b2881..9b79eb89b 100644
 --- a/CMakeLists.txt
@@ -635,6 +629,24 @@ index 3a5395f38..273c5dc08 100644
  
  	// Set a default map to prevent hosting games without a map.
  	sstrcpy(game.map, DEFAULTSKIRMISHMAP);
+diff --git a/src/console.cpp b/src/console.cpp
+index a1b37df84..d6b1d2cc6 100644
+--- a/src/console.cpp
++++ b/src/console.cpp
+@@ -148,7 +148,12 @@ void	initConsoleMessages()
+ 
+ 	//	Set up the main console size and position x,y,width
+ 	setConsoleCalcLayout([]() {
+-		setConsoleSizePos(16, (!challengeActive && (game.type == LEVEL_TYPE::SKIRMISH)) ? 32 : (32 + TIMER_Y), pie_GetVideoBufferWidth() - 32);
++#if defined(WZ_OS_ANDROID)
++		constexpr int consoleY = 48;
++#else
++		constexpr int consoleY = 32;
++#endif
++		setConsoleSizePos(16, (!challengeActive && (game.type == LEVEL_TYPE::SKIRMISH)) ? consoleY : (consoleY + TIMER_Y), pie_GetVideoBufferWidth() - 32);
+ 
+ 		historyConsole.topX = HISTORYBOX_X;
+ 		historyConsole.topY = HISTORYBOX_Y;
 diff --git a/src/display.cpp b/src/display.cpp
 index 9f1b1bd81..5f1a45c02 100644
 --- a/src/display.cpp
@@ -650,7 +662,7 @@ index 9f1b1bd81..5f1a45c02 100644
  }
  
 diff --git a/src/frontend.cpp b/src/frontend.cpp
-index 1a2497b52..370fe09de 100644
+index 1a2497b52..b78feccce 100644
 --- a/src/frontend.cpp
 +++ b/src/frontend.cpp
 @@ -213,6 +213,16 @@ void startTitleMenu()
@@ -713,6 +725,16 @@ index 1a2497b52..370fe09de 100644
  	case FRONTEND_MULTIPLAYER:
  		changeTitleMode(MULTI);
  #if defined(__EMSCRIPTEN__)
+@@ -1176,6 +1213,9 @@ void frontendScreenSizeDidChange(int oldWidth, int oldHeight, int newWidth, int
+ 		&& (newWidth >= WZ_SUGGESTED_MAX_LOGICAL_SCREEN_SIZE_DIMENSION || newHeight >= WZ_SUGGESTED_MAX_LOGICAL_SCREEN_SIZE_DIMENSION))
+ 	{
+ 		unsigned int suggestedDisplayScale = wzGetSuggestedDisplayScaleForCurrentWindowSize(WZ_SUGGESTED_MAX_LOGICAL_SCREEN_SIZE_DIMENSION);
++#if defined(WZ_OS_ANDROID)
++		suggestedDisplayScale = currentDisplayScale;
++#endif
+ 		if ((suggestedDisplayScale > currentDisplayScale)
+ 			&& !hasNotificationsWithTag(DISPLAY_SCALE_PROMPT_INCREASE_TAG, NotificationScope::DISPLAYED_ONLY))
+ 		{
 diff --git a/src/ingameop.h b/src/ingameop.h
 index 2af4af066..cae0e06d3 100644
 --- a/src/ingameop.h
@@ -742,7 +764,7 @@ index 2af4af066..cae0e06d3 100644
  enum
  {
 diff --git a/src/main.cpp b/src/main.cpp
-index 46522b86e..e13373014 100644
+index 46522b86e..5efa798b5 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -117,6 +117,8 @@
@@ -780,7 +802,7 @@ index 46522b86e..e13373014 100644
  	std::string dirSeparator(PHYSFS_getDirSeparator());
  
  	if (!PHYSFS_exists("gamedesc.lev"))
-@@ -1174,6 +1187,18 @@ static void runTitleLoop()
+@@ -1174,6 +1187,22 @@ static void runTitleLoop()
  void mainLoop()
  {
  	frameUpdate(); // General housekeeping
@@ -791,6 +813,10 @@ index 46522b86e..e13373014 100644
 +	{
 +		wasInBackground = !wasInBackground;
 +		sound_SetSilenced(wasInBackground);
++		if (wasInBackground)
++		{
++			saveConfig(); // Android may close the app from here without letting it shut down
++		}
 +	}
 +#if defined(WZ_OS_ANDROID)
 +	// Keep the phone from suspending the app while it is connected to a game, even with the screen off
@@ -799,7 +825,7 @@ index 46522b86e..e13373014 100644
  
  	pie_ScreenFrameRenderBegin();
  
-@@ -1763,6 +1788,9 @@ int realmain(int argc, char *argv[])
+@@ -1763,6 +1792,9 @@ int realmain(int argc, char *argv[])
  	debug_register_callback(debug_callback_emscripten_log, nullptr, nullptr, nullptr);
  #endif
  	debug_register_callback(debug_callback_stderr, nullptr, nullptr, nullptr);
@@ -809,7 +835,7 @@ index 46522b86e..e13373014 100644
  #if defined(_WIN32) && defined(DEBUG_INSANE)
  	debug_register_callback(debug_callback_win32debug, NULL, NULL, NULL);
  #endif // WZ_OS_WIN && DEBUG_INSANE
-@@ -2131,6 +2159,8 @@ int realmain(int argc, char *argv[])
+@@ -2131,6 +2163,8 @@ int realmain(int argc, char *argv[])
  
  	osSpecificPostInit();
  
@@ -818,6 +844,52 @@ index 46522b86e..e13373014 100644
  	wzMainEventLoop(mainShutdown);
  
  	int exitCode = wzGetQuitExitCode();
+diff --git a/src/multiint.cpp b/src/multiint.cpp
+index bf8e18657..2bd8a6612 100644
+--- a/src/multiint.cpp
++++ b/src/multiint.cpp
+@@ -2053,6 +2053,9 @@ void WzMultiplayerOptionsTitleUI::openTeamChooser(uint32_t player)
+ 	bool canChangeSpectatorStatus = !locked.spectators && NetPlay.bComms && isHumanPlayer(player) && (player != NetPlay.hostPlayer) && (NetPlay.isHost || player == selectedPlayer);
+ 	bool displayMoveToSpectatorsButton = canChangeSpectatorStatus && !isSpectator && (currSpectatorInfo.availableSpectatorSlots() > 0 || (NetPlay.isHost && NETcanOpenNewSpectatorSlot()));
+ 	bool displayMoveToPlayersButton = canChangeSpectatorStatus && isSpectator;
++#if defined(WZ_OS_ANDROID)
++	displayMoveToPlayersButton = displayMoveToPlayersButton && NetPlay.isHost;
++#endif
+ 	canChangeSpectatorStatus = canChangeSpectatorStatus && (displayMoveToSpectatorsButton || displayMoveToPlayersButton);
+ 
+ 	if (!canChangeTeams && !canKickPlayer && !canChangeSpectatorStatus)
+@@ -3142,6 +3145,15 @@ static bool recvPlayerSlotTypeRequestAndPop(WzMultiplayerOptionsTitleUI& titleUI
+ 			return false;
+ 		}
+ 
++#if defined(WZ_OS_ANDROID)
++		if (!desiredIsSpectator)
++		{
++			// Asking for the slot type we already have is how a client declines
++			SendPlayerSlotTypeRequest(selectedPlayer, true);
++			return true;
++		}
++#endif
++
+ 		if (!hasNotificationsWithTag(SLOTTYPE_REQUEST_TAG))
+ 		{
+ 			WZ_Notification notification;
+@@ -4249,9 +4261,12 @@ void ChatBoxWidget::openQuickChatOverlay()
+ void ChatBoxWidget::closeQuickChatOverlay()
+ {
+ 	widgRemoveOverlayScreen(quickChatOverlayScreen);
+-	// Auto-click edit box
+-	W_CONTEXT sContext = W_CONTEXT::ZeroContext();
+-	editBox->clicked(&sContext);
++	if (wzSeemsLikeNonTouchPlatform())
++	{
++		// Auto-click edit box
++		W_CONTEXT sContext = W_CONTEXT::ZeroContext();
++		editBox->clicked(&sContext);
++	}
+ }
+ 
+ ChatBoxWidget::~ChatBoxWidget()
 diff --git a/src/screens/joiningscreen.cpp b/src/screens/joiningscreen.cpp
 index e4b40f83a..87d1828a2 100644
 --- a/src/screens/joiningscreen.cpp
@@ -834,6 +906,49 @@ index e4b40f83a..87d1828a2 100644
  		break;
  	case ERROR_KICKED:
  		txt = _("You were kicked!");
+diff --git a/src/spectatorwidgets.cpp b/src/spectatorwidgets.cpp
+index 7c346a947..b3d1bdce7 100644
+--- a/src/spectatorwidgets.cpp
++++ b/src/spectatorwidgets.cpp
+@@ -94,6 +94,24 @@ void intDisplayImageHilightOnceStarted(WIDGET *psWidget, UDWORD xOffset, UDWORD
+ 	intDisplayImageHilight(psWidget, xOffset, yOffset);
+ }
+ 
++#if defined(WZ_OS_ANDROID)
++constexpr int SPEC_STATS_ICON_X = 12; // within the button
++constexpr int SPEC_STATS_ICON_Y = 6;
++constexpr int SPEC_STATS_ICON_SCALE = 2;
++
++static void displayLargeSpecStatsButton(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
++{
++	if (bDisplayMultiJoiningStatus)
++	{
++		return;
++	}
++	const bool highlight = (psWidget->getState() & WBUT_HIGHLIGHT) != 0;
++	const Vector2f size(iV_GetImageWidth(IntImages, IMAGE_SPECSTATS_UP) * SPEC_STATS_ICON_SCALE, iV_GetImageHeight(IntImages, IMAGE_SPECSTATS_UP) * SPEC_STATS_ICON_SCALE);
++	iV_DrawImageTint(IntImages, (highlight) ? IMAGE_SPECSTATS_DOWN : IMAGE_SPECSTATS_UP,
++		xOffset + psWidget->x() + SPEC_STATS_ICON_X, yOffset + psWidget->y() + SPEC_STATS_ICON_Y, WZCOL_WHITE, size);
++}
++#endif
++
+ bool specLayerInit(bool showButton /*= true*/)
+ {
+ 	if (selectedPlayer < NetPlay.players.size() && NetPlay.players[selectedPlayer].isSpectator
+@@ -132,6 +150,13 @@ bool specLayerInit(bool showButton /*= true*/)
+ 				}
+ 				return true; // revert back to default hit-testing behavior
+ 			});
++#if defined(WZ_OS_ANDROID)
++			specStatsButton->displayFunction = displayLargeSpecStatsButton;
++			x = 2; // not 0: touchcontrols.cpp parks the mouse at 0, 0, where it must not bring up the tooltip
++			y = 2;
++			width = width * SPEC_STATS_ICON_SCALE + 2 * SPEC_STATS_ICON_X;
++			height = height * SPEC_STATS_ICON_SCALE + 2 * SPEC_STATS_ICON_Y;
++#endif
+ 			specStatsButton->setGeometry(x, y, width, height);
+ 			statsOverlay->psForm->attach(specStatsButton);
+ 		}
 diff --git a/src/terrain.cpp b/src/terrain.cpp
 index 37a5f5e15..f6cdda3c3 100644
 --- a/src/terrain.cpp
@@ -850,6 +965,20 @@ index 37a5f5e15..f6cdda3c3 100644
  	// If <= 8 GiB system RAM, default to medium ("normal")
  	auto systemRAMinMiB = wzGetCurrentSystemRAM();
  	if (systemRAMinMiB <= 8192)
+diff --git a/src/titleui/options/interfaceoptions.cpp b/src/titleui/options/interfaceoptions.cpp
+index 851f73ecc..9c5571466 100644
+--- a/src/titleui/options/interfaceoptions.cpp
++++ b/src/titleui/options/interfaceoptions.cpp
+@@ -178,6 +178,9 @@ std::shared_ptr<OptionsForm> makeInterfaceOptionsForm(bool inGame, const std::fu
+ 					return false;
+ 				}
+ 				war_SetDisplayScale(newValue);
++#if defined(WZ_OS_ANDROID)
++				war_setAutoAdjustDisplayScale(false);
++#endif
+ 				widgScheduleTask([weakOptionsForm]() {
+ 					auto strongOptionsForm = weakOptionsForm.lock();
+ 					if (strongOptionsForm)
 diff --git a/src/titleui/widgets/gamebrowserform.cpp b/src/titleui/widgets/gamebrowserform.cpp
 index 73f0c7310..95baeac00 100644
 --- a/src/titleui/widgets/gamebrowserform.cpp
