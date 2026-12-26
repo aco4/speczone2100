@@ -56,6 +56,7 @@ To keep the frame rate up, the battlefield is drawn with 720 lines and scaled to
 shadows start on a lower quality. Text and menus use the full resolution.
 
 - `engine/` new source files, copied into the 4.7.0 tree
+- `data/` our own game data files (the logo), packaged next to the official ones
 - `scripts/04-patch.py` edits to existing 4.7.0 files; `patches/` holds the resulting diff
 - `android/` the Android app around the engine
 

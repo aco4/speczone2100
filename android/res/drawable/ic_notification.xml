@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The app icon's badge with the letters SZ cut out. Android only uses the shape, not the colour. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
     <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
-        android:pathData="M12,5 C7,5 3,8.5 1,12 C3,15.5 7,19 12,19 C17,19 21,15.5 23,12 C21,8.5 17,5 12,5 Z M12,16 A4,4 0 1,1 12.01,16 Z" />
+        android:pathData="M3.6,3.04 L20.4,3.04 L23,5.54 L23,15.84 L20,18.64 L19,18.64 L16.9,22.54 L7.1,22.54 L5,18.64 L4,18.64 L1,15.84 L1,5.54 Z M5.3,5.64 L9.9,5.64 L10.9,6.64 L10.9,8.64 L8.9,8.64 L8.9,7.64 L6.3,7.64 L6.3,9.24 L10.9,11.44 L10.9,14.04 L9.9,15.04 L5.3,15.04 L4.3,14.04 L4.3,12.04 L6.3,12.04 L6.3,13.04 L8.9,13.04 L8.9,12.44 L4.3,10.24 L4.3,6.64 Z M13,5.64 L19.6,5.64 L19.6,7.64 L15.6,13.04 L19.6,13.04 L19.6,15.04 L13,15.04 L13,13.04 L17,7.64 L13,7.64 Z" />
 </vector>
