@@ -1016,10 +1016,18 @@ index e4b40f83a..87d1828a2 100644
  	case ERROR_KICKED:
  		txt = _("You were kicked!");
 diff --git a/src/spectatorwidgets.cpp b/src/spectatorwidgets.cpp
-index 7c346a947..b3d1bdce7 100644
+index 7c346a947..fdceef780 100644
 --- a/src/spectatorwidgets.cpp
 +++ b/src/spectatorwidgets.cpp
-@@ -94,6 +94,24 @@ void intDisplayImageHilightOnceStarted(WIDGET *psWidget, UDWORD xOffset, UDWORD
+@@ -34,6 +34,7 @@
+ #include "intimage.h"
+ #include "intdisplay.h"
+ #include "multiplay.h"
++#include "lib/ivis_opengl/screen.h"
+ #include "power.h"
+ #include "multistat.h"
+ #include "notifications.h"
+@@ -94,6 +95,24 @@ void intDisplayImageHilightOnceStarted(WIDGET *psWidget, UDWORD xOffset, UDWORD
  	intDisplayImageHilight(psWidget, xOffset, yOffset);
  }
  
@@ -1044,20 +1052,25 @@ index 7c346a947..b3d1bdce7 100644
  bool specLayerInit(bool showButton /*= true*/)
  {
  	if (selectedPlayer < NetPlay.players.size() && NetPlay.players[selectedPlayer].isSpectator
-@@ -132,6 +150,13 @@ bool specLayerInit(bool showButton /*= true*/)
+@@ -132,7 +151,18 @@ bool specLayerInit(bool showButton /*= true*/)
  				}
  				return true; // revert back to default hit-testing behavior
  			});
 +#if defined(WZ_OS_ANDROID)
 +			specStatsButton->displayFunction = displayLargeSpecStatsButton;
-+			x = 2; // not 0: touchcontrols.cpp parks the mouse at 0, 0, where it must not bring up the tooltip
-+			y = 2;
 +			width = width * SPEC_STATS_ICON_SCALE + 2 * SPEC_STATS_ICON_X;
 +			height = height * SPEC_STATS_ICON_SCALE + 2 * SPEC_STATS_ICON_Y;
-+#endif
++			// The overlay form never lays its children out, so anchor to the screen directly.
++			// Not the very bottom edge: touchcontrols.cpp parks the mouse at 0, 0, where it must not bring up the tooltip.
++			x = static_cast<int>(screenWidth - width) / 2;
++			y = static_cast<int>(screenHeight) - height - 2;
++			specStatsButton->setGeometry(x, y, width, height);
++#else
  			specStatsButton->setGeometry(x, y, width, height);
++#endif
  			statsOverlay->psForm->attach(specStatsButton);
  		}
+ 
 diff --git a/src/terrain.cpp b/src/terrain.cpp
 index 37a5f5e15..f6cdda3c3 100644
 --- a/src/terrain.cpp

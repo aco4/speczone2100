@@ -141,6 +141,10 @@ on the tablet, joined an autohost room.
   name.
 - Passed: "Hide Empty Games" checked by default in the lobby browser filters
   (`filterEmpty = true`, Android only); other three filter defaults unchanged.
+- Passed: player stats button at bottom centre, twice the icon size, verified on device.
+  The overlay form never lays its children out, so a `setCalcLayout` on the button never fires;
+  the geometry must be computed from `screenWidth`/`screenHeight` at creation
+  (`src/spectatorwidgets.cpp`, `specLayerInit`).
 - Not yet verified: rows with real players in the Players tab (colour icon, long names),
   colour chooser, host-only choosers and spectator button.
 

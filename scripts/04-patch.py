@@ -913,6 +913,30 @@ edit('src/titleui/widgets/gamebrowserform.cpp', '\tbool filterEmpty = false;\n',
 #endif
 ''')
 
+# The player stats button sits in a corner where a stylus cannot reach comfortably on a phone;
+# park it at the bottom centre of the screen instead, at twice the icon size.
+T = 'src/spectatorwidgets.cpp'
+edit(T, '''			specStatsButton->displayFunction = displayLargeSpecStatsButton;
+			x = 2; // not 0: touchcontrols.cpp parks the mouse at 0, 0, where it must not bring up the tooltip
+			y = 2;
+			width = width * SPEC_STATS_ICON_SCALE + 2 * SPEC_STATS_ICON_X;
+			height = height * SPEC_STATS_ICON_SCALE + 2 * SPEC_STATS_ICON_Y;
+#endif
+			specStatsButton->setGeometry(x, y, width, height);
+''', '''			specStatsButton->displayFunction = displayLargeSpecStatsButton;
+			width = width * SPEC_STATS_ICON_SCALE + 2 * SPEC_STATS_ICON_X;
+			height = height * SPEC_STATS_ICON_SCALE + 2 * SPEC_STATS_ICON_Y;
+			// The overlay form never lays its children out, so anchor to the screen directly.
+			// Not the very bottom edge: touchcontrols.cpp parks the mouse at 0, 0, where it must not bring up the tooltip.
+			x = static_cast<int>(screenWidth - width) / 2;
+			y = static_cast<int>(screenHeight) - height - 2;
+			specStatsButton->setGeometry(x, y, width, height);
+#else
+			specStatsButton->setGeometry(x, y, width, height);
+#endif
+''')
+after(T, '#include "multiplay.h"\n', '#include "lib/ivis_opengl/screen.h"\n')
+
 # ---------------------------------------------------------------- choosers and the spectator slot button
 M = 'src/multiint.cpp'
 # The colour chooser keeps its full size; upstream derives it from the row height
