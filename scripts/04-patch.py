@@ -350,6 +350,36 @@ edit(G, '''		uint32_t newSceneFramebufferWidth = std::max<uint32_t>(viewportWidt
 ''', '''		uint32_t newSceneFramebufferWidth = sceneSize(viewportWidth, viewportHeight);
 		uint32_t newSceneFramebufferHeight = sceneSize(viewportHeight, viewportHeight);
 ''')
+# Some mobile GLSL compilers tokenize inactive #error lines and reject the quotes around
+# the message ("L0001: Unknown character"). Keep the directive, drop the message text.
+before(G, '// Read shader into text buffer\n', r'''// Replace #error message text so mobile shader compilers accept inactive directives.
+static void stripShaderErrorMessageText(std::string& shaderStr)
+{
+	static const std::regex re("[ \t]*#[ \t]*error[^\r\n]*");
+	shaderStr = std::regex_replace(shaderStr, re, "#error unsupported_shader_version");
+}
+
+''')
+edit(G, '''	ancestorIncludesPlusMe.push_back(name);
+	patchShaderHandleIncludes(strResult, ancestorIncludesPlusMe);
+
+	return strResult;
+''', '''	ancestorIncludesPlusMe.push_back(name);
+	patchShaderHandleIncludes(strResult, ancestorIncludesPlusMe);
+	stripShaderErrorMessageText(strResult);
+
+	return strResult;
+''')
+# A failed shader build leaves the pipeline helper with a null pso; bind() must not dereference it
+edit(G, '''	gl_pipeline_id* newPSOId = static_cast<gl_pipeline_id*>(pso);
+	// lookup pipeline
+''', '''	gl_pipeline_id* newPSOId = static_cast<gl_pipeline_id*>(pso);
+	if (newPSOId == nullptr)
+	{
+		return;
+	}
+	// lookup pipeline
+''')
 # Phone drivers report hundreds of performance hints per second, on the thread that is drawing
 edit(G, '''	if (khr_debug)
 	{

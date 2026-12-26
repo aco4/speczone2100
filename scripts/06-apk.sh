@@ -56,7 +56,7 @@ for n in names:
             digest.update(block)
     listing.append(f'{os.path.getsize(p)} {n}')
 version = '4.7.0-' + digest.hexdigest()[:16]
-with zipfile.ZipFile(f'{work}/base.apk', 'a') as z:
+with zipfile.ZipFile(f'{work}/base.apk', 'a', strict_timestamps=False) as z:
     z.write(f'{work}/classes.dex', 'classes.dex', zipfile.ZIP_DEFLATED)
     for lib in sorted(os.listdir(f'{work}/lib')):
         z.write(f'{work}/lib/{lib}', f'lib/{abi}/{lib}', zipfile.ZIP_STORED)

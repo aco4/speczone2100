@@ -1,3 +1,9 @@
+diff --git a/3rdparty/GameNetworkingSockets b/3rdparty/GameNetworkingSockets
+--- a/3rdparty/GameNetworkingSockets
++++ b/3rdparty/GameNetworkingSockets
+@@ -1 +1 @@
+-Subproject commit 71be7efe3b309c11fb1ae4d12c16cf6eff9beb73
++Subproject commit 71be7efe3b309c11fb1ae4d12c16cf6eff9beb73-dirty
 diff --git a/CMakeLists.txt b/CMakeLists.txt
 index 5012b2881..9b79eb89b 100644
 --- a/CMakeLists.txt
@@ -102,7 +108,7 @@ index fd2d62a2c..5cc5edafe 100644
  	ExternalProject_Add(libjpeg-turbo-ext
  		SOURCE_DIR		"${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/libjpeg-turbo"
 diff --git a/lib/ivis_opengl/gfx_api_gl.cpp b/lib/ivis_opengl/gfx_api_gl.cpp
-index 21177ce6c..11d212cae 100644
+index 21177ce6c..6f531b32f 100644
 --- a/lib/ivis_opengl/gfx_api_gl.cpp
 +++ b/lib/ivis_opengl/gfx_api_gl.cpp
 @@ -21,6 +21,7 @@
@@ -113,7 +119,40 @@ index 21177ce6c..11d212cae 100644
  #include "lib/exceptionhandler/dumpinfo.h"
  #include "lib/framework/physfs_ext.h"
  #include "lib/framework/wzpaths.h"
-@@ -3496,8 +3497,8 @@ bool gl_context::_initialize(const gfx_api::backend_Impl_Factory& impl, int32_t
+@@ -1368,6 +1369,13 @@ void gl_pipeline_state_object::bind()
+ 	}
+ }
+ 
++// Replace #error message text so mobile shader compilers accept inactive directives.
++static void stripShaderErrorMessageText(std::string& shaderStr)
++{
++	static const std::regex re("[ \t]*#[ \t]*error[^\r\n]*");
++	shaderStr = std::regex_replace(shaderStr, re, "#error unsupported_shader_version");
++}
++
+ // Read shader into text buffer
+ std::string gl_pipeline_state_object::readShaderBuf(const std::string& name, std::vector<std::string> ancestorIncludePaths)
+ {
+@@ -1401,6 +1409,7 @@ std::string gl_pipeline_state_object::readShaderBuf(const std::string& name, std
+ 	std::vector<std::string> ancestorIncludesPlusMe = ancestorIncludePaths;
+ 	ancestorIncludesPlusMe.push_back(name);
+ 	patchShaderHandleIncludes(strResult, ancestorIncludesPlusMe);
++	stripShaderErrorMessageText(strResult);
+ 
+ 	return strResult;
+ }
+@@ -2572,6 +2581,10 @@ gfx_api::pipeline_state_object* gl_context::build_pipeline(gfx_api::pipeline_sta
+ void gl_context::bind_pipeline(gfx_api::pipeline_state_object* pso, bool notextures)
+ {
+ 	gl_pipeline_id* newPSOId = static_cast<gl_pipeline_id*>(pso);
++	if (newPSOId == nullptr)
++	{
++		return;
++	}
+ 	// lookup pipeline
+ 	auto& pipelineInfo = createdPipelines[newPSOId->psoID];
+ 	gl_pipeline_state_object* new_program = pipelineInfo.pso;
+@@ -3496,8 +3509,8 @@ bool gl_context::_initialize(const gfx_api::backend_Impl_Factory& impl, int32_t
  	//	glEnable(GL_CULL_FACE);
  	wzGLCheckErrors();
  
@@ -124,7 +163,7 @@ index 21177ce6c..11d212cae 100644
  
  	// initialize default (0) textures
  	if (!createDefaultTextures())
-@@ -4071,11 +4072,13 @@ bool gl_context::initGLContext()
+@@ -4071,11 +4084,13 @@ bool gl_context::initGLContext()
  	wzGLClearErrors();
  
  #if defined(WZ_GL_KHR_DEBUG_SUPPORTED)
@@ -138,7 +177,7 @@ index 21177ce6c..11d212cae 100644
  
  #if !defined(__EMSCRIPTEN__)
  	if (GLAD_GL_VERSION_3_0) // if context is OpenGL 3.0+
-@@ -4797,8 +4800,8 @@ void gl_context::handleWindowSizeChange(unsigned int oldWidth, unsigned int oldH
+@@ -4797,8 +4812,8 @@ void gl_context::handleWindowSizeChange(unsigned int oldWidth, unsigned int oldH
  	// Re-create scene FBOs using new size (if drawable size is of reasonable dimensions)
  	if (viewportWidth > 0 && viewportHeight > 0)
  	{
@@ -149,7 +188,7 @@ index 21177ce6c..11d212cae 100644
  
  		if (sceneFramebufferWidth != newSceneFramebufferWidth || sceneFramebufferHeight != newSceneFramebufferHeight)
  		{
-@@ -4822,7 +4825,7 @@ std::pair<uint32_t, uint32_t> gl_context::getDrawableDimensions()
+@@ -4822,7 +4837,7 @@ std::pair<uint32_t, uint32_t> gl_context::getDrawableDimensions()
  
  bool gl_context::shouldDraw()
  {
@@ -158,7 +197,7 @@ index 21177ce6c..11d212cae 100644
  }
  
  void gl_context::shutdown()
-@@ -5190,6 +5193,18 @@ void gl_context::deleteSceneRenderpass()
+@@ -5190,6 +5205,18 @@ void gl_context::deleteSceneRenderpass()
  	}
  }
  
