@@ -807,3 +807,140 @@ for path in set(changed) - set(pending):
     subprocess.run(['git', '-C', tree, 'checkout', '-q', '--', path], check=True)
     written.append(path)
 print(f'{len(pending)} files patched, {len(written)} changed on disk: {" ".join(sorted(written))}')
+# ---------------------------------------------------------------- Android compact lobby UI
+# Multiint.h constants: compact rows (13px = 38/3 rounded up), fixed 155px panels on Android.
+# Desktop values stay unchanged under #else.
+
+edit('src/multiint.h', '#define MULTIOP_PLAYERSH\t\t(384 + MULTIOP_PLAYERS_TABS_H + 1)\n', '#if defined(WZ_OS_ANDROID)\n#define MULTIOP_PLAYERSH\t\t(MULTIOP_PLAYERS_TABS_H + 1 + 10 * 13)\n#else\n#define MULTIOP_PLAYERSH\t\t(384 + MULTIOP_PLAYERS_TABS_H + 1)\n#endif\n')
+edit('src/multiint.h', '#define\tMULTIOP_TEAMSHEIGHT\t\t38\n', '#if defined(WZ_OS_ANDROID)\n#define\tMULTIOP_TEAMSHEIGHT\t\t13\n#else\n#define\tMULTIOP_TEAMSHEIGHT\t\t38\n#endif\n')
+edit('src/multiint.h', '#define MULTIOP_READY_HEIGHT\t\t38\n', '#if defined(WZ_OS_ANDROID)\n#define MULTIOP_READY_HEIGHT\t\t13\n#else\n#define MULTIOP_READY_HEIGHT\t\t38\n#endif\n')
+edit('src/multiint.h', '#define\tMULTIOP_PLAYERHEIGHT\t38\n', '#if defined(WZ_OS_ANDROID)\n#define\tMULTIOP_PLAYERHEIGHT\t13\n#else\n#define\tMULTIOP_PLAYERHEIGHT\t38\n#endif\n')
+
+# ---------------------------------------------------------------- Lobby player row: colour and name only on Android
+# Code is added around the desktop statements, which stay as they are.
+ANDROID = '#if defined(WZ_OS_ANDROID)\n'
+DESKTOP = '#if !defined(WZ_OS_ANDROID)\n'
+L = 'src/titleui/widgets/lobbyplayerrow.cpp'
+
+
+def desktop_only(path, start, end):
+    """Keeps everything from `start` up to, not including, `end` out of the Android build."""
+    before(path, start, DESKTOP)
+    before(path, end, '#endif\n')
+
+
+desktop_only(L, '\t// add team button (also displays the spectator "eye" for spectators)\n', '\t// add player colour\n')
+edit(L, '\twidget->colorButton->setGeometry(MULTIOP_TEAMSWIDTH, 0, MULTIOP_COLOUR_WIDTH, MULTIOP_PLAYERHEIGHT);\n',
+     ANDROID + '\twidget->colorButton->setGeometry(0, 0, MULTIOP_COLOUR_WIDTH, MULTIOP_PLAYERHEIGHT);\n#else\n'
+     '\twidget->colorButton->setGeometry(MULTIOP_TEAMSWIDTH, 0, MULTIOP_COLOUR_WIDTH, MULTIOP_PLAYERHEIGHT);\n#endif\n')
+edit(L, '\t\tint x0 = MULTIOP_TEAMSWIDTH + MULTIOP_COLOUR_WIDTH;\n\t\tint width = psParent->readyButtonContainer->x() - x0;\n',
+     ANDROID + '\t\tint x0 = MULTIOP_COLOUR_WIDTH;\n\t\tint width = psParent->width() - x0;\n#else\n'
+     '\t\tint x0 = MULTIOP_TEAMSWIDTH + MULTIOP_COLOUR_WIDTH;\n\t\tint width = psParent->readyButtonContainer->x() - x0;\n#endif\n')
+desktop_only(L, '\t// update team button tooltip\n', '\t// hide team button if needed\n')
+desktop_only(L, '\tif (!alliancesSetTeamsBeforeGame(game.alliance) && !NetPlay.players[playerIdx].isSpectator && !trueMultiplayerMode)\n', '\t// update color tooltip')
+after(L, 'void WzPlayerRow::updateReadyButton()\n{\n', ANDROID + '\treturn; // no ready or difficulty button on compact rows\n#endif\n')
+
+after(L, '\tunsigned downloadProgress = NETgetDownloadProgress(j);\n\n\tdrawBoxForPlayerInfoSegment(j, x, y, psWidget->width(), psWidget->height());\n', r"""#if defined(WZ_OS_ANDROID)
+	// Compact row: one line with the name, or the state of an empty slot
+	const int textX = 4;
+	std::string text;
+	PIELIGHT textColour = WZCOL_FORM_TEXT;
+	if (downloadProgress != 100)
+	{
+		char progressString[MAX_STR_LENGTH];
+		ssprintf(progressString, j != selectedPlayer ? _("Sending Map: %u%% ") : _("Map: %u%% downloaded"), downloadProgress);
+		text = progressString;
+	}
+	else if (ingame.localOptionsReceived && NetPlay.players[j].allocated)
+	{
+		text = getPlayerName(j);
+		if (game.blindMode != BLIND_MODE::NONE && j == selectedPlayer && j > MAX_PLAYER_SLOTS)
+		{
+			text = NetPlay.players[j].name;
+		}
+		textColour = (j == selectedPlayer) ? WZCOL_TEXT_BRIGHT
+			: (ingame.PingTimes[j] >= PING_LIMIT) ? WZCOL_FORM_PLAYER_NOPING : WZCOL_FORM_PLAYER_UNKNOWN;
+	}
+	else if (NetPlay.players[j].ai == AI_OPEN)
+	{
+		text = NetPlay.players[j].isSpectator ? _("Spectator") : _("Open");
+	}
+	else if (NetPlay.players[j].ai == AI_CLOSED)
+	{
+		text = _("Closed");
+	}
+	else
+	{
+		text = getPlayerName(j);
+	}
+	if (cache.fullMainText != text)
+	{
+		std::string shown = text;
+		const int maxWidth = psWidget->width() - textX;
+		if ((int)iV_GetTextWidth(shown.c_str(), font_small) > maxWidth)
+		{
+			while (!shown.empty() && (int)iV_GetTextWidth((shown + "...").c_str(), font_small) > maxWidth)
+			{
+				shown.resize(shown.size() - 1);
+			}
+			shown += "...";
+		}
+		cache.wzMainText.setText(WzString::fromUtf8(shown), font_small);
+		cache.fullMainText = text;
+	}
+	cache.wzMainText.render(x + textX, y + (psWidget->height() - cache.wzMainText.lineSize()) / 2 - cache.wzMainText.aboveBase(), textColour);
+	return;
+#endif
+""")
+
+edit(L, '\t\tiV_DrawImageTc(FrontImages, IMAGE_PLAYERN, IMAGE_PLAYERN_TC, x + 3, y + 9, pal_GetTeamColour(player));\n\t\tFactionID faction = NetPlay.players[j].faction;\n\t\tiV_DrawImageFileAnisotropic(FrontImages, factionIcon(faction), x, y, Vector2f(11, 9));\n',
+     ANDROID + '\t\tiV_DrawImageFileAnisotropicTint(FrontImages, IMAGE_PLAYERN, x + 3, y, Vector2f(13, 13), pal_GetTeamColour(player));\n#else\n'
+     '\t\tiV_DrawImageTc(FrontImages, IMAGE_PLAYERN, IMAGE_PLAYERN_TC, x + 3, y + 9, pal_GetTeamColour(player));\n\t\tFactionID faction = NetPlay.players[j].faction;\n\t\tiV_DrawImageFileAnisotropic(FrontImages, factionIcon(faction), x, y, Vector2f(11, 9));\n#endif\n')
+
+# ---------------------------------------------------------------- lobby options: only room name and map on Android
+O = 'src/titleui/widgets/multilobbyoptions.cpp'
+desktop_only(O, '\t// SECTION: "Match Options"\n', '\t// Refresh values for match options\n')
+desktop_only(O, '\t// SECTION: "Limits"\n', '\tattach(optionsList);\n}\n\nvoid WzMultiLobbyOptionsImpl::setGameOptionStates()')
+desktop_only(O, '\tauto setButtonState = [](', '}\n\nbool WzMultiLobbyOptionsImpl::getShowTotalOptionVotes')
+desktop_only(O, '\t// update limit icons\n', '\toptionsList->setLayoutDirty();\n}')
+
+# The lobby list hides empty games until the user turns it off: a game with nobody in it
+# cannot be joined, and most of them are leftovers on autohosts.
+edit('src/titleui/widgets/gamebrowserform.cpp', '\tbool filterEmpty = false;\n', '''#if defined(WZ_OS_ANDROID)
+	bool filterEmpty = true;
+#else
+	bool filterEmpty = false;
+#endif
+''')
+
+# ---------------------------------------------------------------- choosers and the spectator slot button
+M = 'src/multiint.cpp'
+# The colour chooser keeps its full size; upstream derives it from the row height
+edit(M, 'MULTIOP_PLAYERHEIGHT*2-8', '38*2-8')
+edit(M, 'PLAYERBOX_X0,  MULTIOP_PLAYERHEIGHT, // x, y', 'PLAYERBOX_X0,  38, // x, y')
+# No room below ten compact rows, so the button follows the last spectator
+before(M, '\t\t\t// spectator add button should be visible\n',
+       ANDROID + '\t\t\tspectatorAddButton->setGeometry(PLAYERBOX_X0, playerBoxHeight(numSlotsDisplayed), MULTIOP_PLAYERWIDTH, MULTIOP_PLAYERHEIGHT);\n#endif\n')
+before(M, '\tcache.wzText.setText(displayText, font_regular);\n\tcache.wzText.render(x + 10, y + 22, textColor);\n}\n\nint difficultyIcon', ANDROID +
+       '\tif (psWidget->height() == MULTIOP_PLAYERHEIGHT)\n\t{\n\t\tcache.wzText.setText(displayText, font_small);\n'
+       '\t\tcache.wzText.render(x + 10, y + (psWidget->height() - cache.wzText.lineSize()) / 2 - cache.wzText.aboveBase(), textColor);\n'
+       '\t\treturn;\n\t}\n#endif\n')
+before(M, '\tiV_DrawImage(FrontImages, difficultyIcon(j), x + 5, y + 5);\n', ANDROID +
+       '\tiV_DrawImageFileAnisotropic(FrontImages, difficultyIcon(j), x + 5, y, Vector2f(13, 13));\n'
+       '\tcache.wzDifficultyText.setText(gettext(difficultyList[j]), font_small);\n'
+       '\tcache.wzDifficultyText.render(x + 24, y + (psWidget->height() - cache.wzDifficultyText.lineSize()) / 2 - cache.wzDifficultyText.aboveBase(), WZCOL_FORM_TEXT);\n'
+       '\treturn;\n#endif\n')
+written = [path for path, text in pending.items() if write_if_changed(os.path.join(tree, path), text.encode('utf-8'))]
+for root, _, files in os.walk(overlay):
+    for name in files:
+        source = os.path.join(root, name)
+        path = os.path.relpath(source, overlay)
+        with open(source, 'rb') as f:
+            if write_if_changed(os.path.join(tree, path), f.read()):
+                written.append(path)
+# Undo edits from an earlier version of this script that are gone from this one
+changed = subprocess.run(['git', '-C', tree, 'diff', '--name-only'], check=True, stdout=subprocess.PIPE).stdout.decode().split()
+for path in set(changed) - set(pending):
+    subprocess.run(['git', '-C', tree, 'checkout', '-q', '--', path], check=True)
+    written.append(path)
+print(f'{len(pending)} files patched, {len(written)} changed on disk: {" ".join(sorted(written))}')

@@ -1,3 +1,9 @@
+diff --git a/3rdparty/GameNetworkingSockets b/3rdparty/GameNetworkingSockets
+--- a/3rdparty/GameNetworkingSockets
++++ b/3rdparty/GameNetworkingSockets
+@@ -1 +1 @@
+-Subproject commit 71be7efe3b309c11fb1ae4d12c16cf6eff9beb73
++Subproject commit 71be7efe3b309c11fb1ae4d12c16cf6eff9beb73-dirty
 diff --git a/CMakeLists.txt b/CMakeLists.txt
 index 5012b2881..9b79eb89b 100644
 --- a/CMakeLists.txt
@@ -845,7 +851,7 @@ index 46522b86e..5efa798b5 100644
  
  	int exitCode = wzGetQuitExitCode();
 diff --git a/src/multiint.cpp b/src/multiint.cpp
-index bf8e18657..2bd8a6612 100644
+index bf8e18657..91028f2ab 100644
 --- a/src/multiint.cpp
 +++ b/src/multiint.cpp
 @@ -2053,6 +2053,9 @@ void WzMultiplayerOptionsTitleUI::openTeamChooser(uint32_t player)
@@ -858,6 +864,24 @@ index bf8e18657..2bd8a6612 100644
  	canChangeSpectatorStatus = canChangeSpectatorStatus && (displayMoveToSpectatorsButton || displayMoveToPlayersButton);
  
  	if (!canChangeTeams && !canKickPlayer && !canChangeSpectatorStatus)
+@@ -2277,7 +2280,7 @@ void WzMultiplayerOptionsTitleUI::openColourChooser(uint32_t player)
+ 	auto psParentForm = (W_FORM *)widgGetFromID(psWScreen, MULTIOP_PLAYERS);
+ 	auto psInlineChooserForm = addInlineChooserBlueForm(psInlineChooserOverlayScreen, psParentForm, MULTIOP_COLCHOOSER_FORM, "",
+ 		PLAYERBOX_X0, std::max(playerRowY0(player), 0),
+-		MULTIOP_ROW_WIDTH, MULTIOP_PLAYERHEIGHT*2-8);
++		MULTIOP_ROW_WIDTH, 38*2-8);
+ 	ASSERT(psInlineChooserForm != nullptr, "Failed to create form");
+ 
+ 	// add the flags
+@@ -2347,7 +2350,7 @@ void WzMultiplayerOptionsTitleUI::openColourChooser(uint32_t player)
+ 		};
+ 
+ 		addMultiButWithClickHandler(psInlineChooserForm, MULTIOP_FACCHOOSER + i,
+-			i * (facW * spaceDiv + space) / spaceDiv + PLAYERBOX_X0,  MULTIOP_PLAYERHEIGHT, // x, y
++			i * (facW * spaceDiv + space) / spaceDiv + PLAYERBOX_X0,  38, // x, y
+ 			facW, facH,  // w, h
+ 			to_localized_string(static_cast<FactionID>(i)),
+ 			IMAGE_FACTION_NORMAL+i, IMAGE_FACTION_NORMAL_HI+i, IMAGE_FACTION_NORMAL_HI+i, onClickHandler
 @@ -3142,6 +3145,15 @@ static bool recvPlayerSlotTypeRequestAndPop(WzMultiplayerOptionsTitleUI& titleUI
  			return false;
  		}
@@ -874,7 +898,17 @@ index bf8e18657..2bd8a6612 100644
  		if (!hasNotificationsWithTag(SLOTTYPE_REQUEST_TAG))
  		{
  			WZ_Notification notification;
-@@ -4249,9 +4261,12 @@ void ChatBoxWidget::openQuickChatOverlay()
+@@ -3788,6 +3800,9 @@ void WzMultiplayerOptionsTitleUI::addPlayerBox(bool players)
+ 		ASSERT_OR_RETURN(, spectatorAddButton != nullptr, "Unable to create or find button");
+ 		if ((playerDisplayView == WzPlayerBoxTabs::PlayerDisplayView::Spectators) && (numSlotsDisplayed < (MAX_PLAYERS_IN_GUI)) && spectatorSlotsSupported() && NetPlay.isHost)
+ 		{
++#if defined(WZ_OS_ANDROID)
++			spectatorAddButton->setGeometry(PLAYERBOX_X0, playerBoxHeight(numSlotsDisplayed), MULTIOP_PLAYERWIDTH, MULTIOP_PLAYERHEIGHT);
++#endif
+ 			// spectator add button should be visible
+ 			spectatorAddButton->show();
+ 		}
+@@ -4249,9 +4264,12 @@ void ChatBoxWidget::openQuickChatOverlay()
  void ChatBoxWidget::closeQuickChatOverlay()
  {
  	widgRemoveOverlayScreen(quickChatOverlayScreen);
@@ -890,6 +924,81 @@ index bf8e18657..2bd8a6612 100644
  }
  
  ChatBoxWidget::~ChatBoxWidget()
+@@ -7040,6 +7058,14 @@ void displayAi(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
+ 			break;
+ 		}
+ 	}
++#if defined(WZ_OS_ANDROID)
++	if (psWidget->height() == MULTIOP_PLAYERHEIGHT)
++	{
++		cache.wzText.setText(displayText, font_small);
++		cache.wzText.render(x + 10, y + (psWidget->height() - cache.wzText.lineSize()) / 2 - cache.wzText.aboveBase(), textColor);
++		return;
++	}
++#endif
+ 	cache.wzText.setText(displayText, font_regular);
+ 	cache.wzText.render(x + 10, y + 22, textColor);
+ }
+@@ -7068,6 +7094,12 @@ static void displayDifficulty(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
+ 
+ 	ASSERT_OR_RETURN(, j < difficultyList.size(), "Bad difficulty found: %d", j);
+ 	drawBlueBox(x, y, psWidget->width(), psWidget->height());
++#if defined(WZ_OS_ANDROID)
++	iV_DrawImageFileAnisotropic(FrontImages, difficultyIcon(j), x + 5, y, Vector2f(13, 13));
++	cache.wzDifficultyText.setText(gettext(difficultyList[j]), font_small);
++	cache.wzDifficultyText.render(x + 24, y + (psWidget->height() - cache.wzDifficultyText.lineSize()) / 2 - cache.wzDifficultyText.aboveBase(), WZCOL_FORM_TEXT);
++	return;
++#endif
+ 	iV_DrawImage(FrontImages, difficultyIcon(j), x + 5, y + 5);
+ 	cache.wzDifficultyText.setText(gettext(difficultyList[j]), font_regular);
+ 	cache.wzDifficultyText.render(x + 42, y + 22, WZCOL_FORM_TEXT);
+diff --git a/src/multiint.h b/src/multiint.h
+index 8ec30d71a..bcd86e623 100644
+--- a/src/multiint.h
++++ b/src/multiint.h
+@@ -252,7 +252,11 @@ void multiClearHostRequestMoveToPlayer(uint32_t playerIdx);
+ #define MULTIOP_PLAYERSW		298
+ #define MULTIOP_PLAYERS_TABS	10232
+ #define MULTIOP_PLAYERS_TABS_H	24
++#if defined(WZ_OS_ANDROID)
++#define MULTIOP_PLAYERSH		(MULTIOP_PLAYERS_TABS_H + 1 + 10 * 13)
++#else
+ #define MULTIOP_PLAYERSH		(384 + MULTIOP_PLAYERS_TABS_H + 1)
++#endif
+ #define MULTIOP_BLIND_WAITING_ROOM	10233
+ 
+ #define MULTIOP_ROW_WIDTH		298
+@@ -261,7 +265,11 @@ void multiClearHostRequestMoveToPlayer(uint32_t playerIdx);
+ #define MULTIOP_TEAMS_START		102310			//List of teams
+ #define MULTIOP_TEAMS_END		102341
+ #define MULTIOP_TEAMSWIDTH		28
++#if defined(WZ_OS_ANDROID)
++#define	MULTIOP_TEAMSHEIGHT		13
++#else
+ #define	MULTIOP_TEAMSHEIGHT		38
++#endif
+ 
+ #define MULTIOP_TEAMCHOOSER_FORM		102800
+ #define MULTIOP_TEAMCHOOSER				102810
+@@ -277,10 +285,18 @@ void multiClearHostRequestMoveToPlayer(uint32_t playerIdx);
+ #define MULTIOP_READY_START         (MULTIOP_READY_FORM_ID + MAX_CONNECTED_PLAYERS + 1)
+ #define	MULTIOP_READY_END           (MULTIOP_READY_START + MAX_CONNECTED_PLAYERS - 1)
+ #define MULTIOP_READY_WIDTH			41
++#if defined(WZ_OS_ANDROID)
++#define MULTIOP_READY_HEIGHT		13
++#else
+ #define MULTIOP_READY_HEIGHT		38
++#endif
+ 
+ #define MULTIOP_PLAYERWIDTH		282
++#if defined(WZ_OS_ANDROID)
++#define	MULTIOP_PLAYERHEIGHT	13
++#else
+ #define	MULTIOP_PLAYERHEIGHT	38
++#endif
+ 
+ #define MULTIOP_OPTIONS			10250
+ #define MULTIOP_OPTIONSX		32
 diff --git a/src/screens/joiningscreen.cpp b/src/screens/joiningscreen.cpp
 index e4b40f83a..87d1828a2 100644
 --- a/src/screens/joiningscreen.cpp
@@ -980,7 +1089,7 @@ index 851f73ecc..9c5571466 100644
  					auto strongOptionsForm = weakOptionsForm.lock();
  					if (strongOptionsForm)
 diff --git a/src/titleui/widgets/gamebrowserform.cpp b/src/titleui/widgets/gamebrowserform.cpp
-index 73f0c7310..95baeac00 100644
+index 73f0c7310..58887e366 100644
 --- a/src/titleui/widgets/gamebrowserform.cpp
 +++ b/src/titleui/widgets/gamebrowserform.cpp
 @@ -871,11 +871,13 @@ std::shared_ptr<PopoverMenuWidget> ConnectToForm::buildJoinOptionsMenu()
@@ -1011,7 +1120,19 @@ index 73f0c7310..95baeac00 100644
  
  		addClickableJoinMenuItem(popoverMenu, _("Join as Spectator"), [weakSelf, lastIPServerName](WIDGET_KEY) {
  			auto strongSelf = weakSelf.lock();
-@@ -1576,10 +1580,26 @@ void LobbyBrowser::populateTableFromGameList(bool force)
+@@ -1328,7 +1332,11 @@ private:
+ 
+ 	std::vector<netlobby::GameListing> currentResults;
+ 	bool filterIncompatible = true;
++#if defined(WZ_OS_ANDROID)
++	bool filterEmpty = true;
++#else
+ 	bool filterEmpty = false;
++#endif
+ 	bool filterModded = false;
+ 	bool filterIPv6Only = false;
+ 
+@@ -1576,10 +1584,26 @@ void LobbyBrowser::populateTableFromGameList(bool force)
  				row->setTip(tooltip.toUtf8());
  			}
  		}
@@ -1040,6 +1161,218 @@ index 73f0c7310..95baeac00 100644
  		});
  		table->addRow(row);
  	}
+diff --git a/src/titleui/widgets/lobbyplayerrow.cpp b/src/titleui/widgets/lobbyplayerrow.cpp
+index 4416099bb..9b5fd9411 100644
+--- a/src/titleui/widgets/lobbyplayerrow.cpp
++++ b/src/titleui/widgets/lobbyplayerrow.cpp
+@@ -157,9 +157,13 @@ static void displayColour(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
+ 	{
+ 		int player = getPlayerColour(j);
+ 		STATIC_ASSERT(MAX_PLAYERS <= 16);
++#if defined(WZ_OS_ANDROID)
++		iV_DrawImageFileAnisotropicTint(FrontImages, IMAGE_PLAYERN, x + 3, y, Vector2f(13, 13), pal_GetTeamColour(player));
++#else
+ 		iV_DrawImageTc(FrontImages, IMAGE_PLAYERN, IMAGE_PLAYERN_TC, x + 3, y + 9, pal_GetTeamColour(player));
+ 		FactionID faction = NetPlay.players[j].faction;
+ 		iV_DrawImageFileAnisotropic(FrontImages, factionIcon(faction), x, y, Vector2f(11, 9));
++#endif
+ 	}
+ }
+ 
+@@ -249,6 +253,57 @@ void displayPlayer(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
+ 	unsigned downloadProgress = NETgetDownloadProgress(j);
+ 
+ 	drawBoxForPlayerInfoSegment(j, x, y, psWidget->width(), psWidget->height());
++#if defined(WZ_OS_ANDROID)
++	// Compact row: one line with the name, or the state of an empty slot
++	const int textX = 4;
++	std::string text;
++	PIELIGHT textColour = WZCOL_FORM_TEXT;
++	if (downloadProgress != 100)
++	{
++		char progressString[MAX_STR_LENGTH];
++		ssprintf(progressString, j != selectedPlayer ? _("Sending Map: %u%% ") : _("Map: %u%% downloaded"), downloadProgress);
++		text = progressString;
++	}
++	else if (ingame.localOptionsReceived && NetPlay.players[j].allocated)
++	{
++		text = getPlayerName(j);
++		if (game.blindMode != BLIND_MODE::NONE && j == selectedPlayer && j > MAX_PLAYER_SLOTS)
++		{
++			text = NetPlay.players[j].name;
++		}
++		textColour = (j == selectedPlayer) ? WZCOL_TEXT_BRIGHT
++			: (ingame.PingTimes[j] >= PING_LIMIT) ? WZCOL_FORM_PLAYER_NOPING : WZCOL_FORM_PLAYER_UNKNOWN;
++	}
++	else if (NetPlay.players[j].ai == AI_OPEN)
++	{
++		text = NetPlay.players[j].isSpectator ? _("Spectator") : _("Open");
++	}
++	else if (NetPlay.players[j].ai == AI_CLOSED)
++	{
++		text = _("Closed");
++	}
++	else
++	{
++		text = getPlayerName(j);
++	}
++	if (cache.fullMainText != text)
++	{
++		std::string shown = text;
++		const int maxWidth = psWidget->width() - textX;
++		if ((int)iV_GetTextWidth(shown.c_str(), font_small) > maxWidth)
++		{
++			while (!shown.empty() && (int)iV_GetTextWidth((shown + "...").c_str(), font_small) > maxWidth)
++			{
++				shown.resize(shown.size() - 1);
++			}
++			shown += "...";
++		}
++		cache.wzMainText.setText(WzString::fromUtf8(shown), font_small);
++		cache.fullMainText = text;
++	}
++	cache.wzMainText.render(x + textX, y + (psWidget->height() - cache.wzMainText.lineSize()) / 2 - cache.wzMainText.aboveBase(), textColour);
++	return;
++#endif
+ 	if (downloadProgress != 100)
+ 	{
+ 		char progressString[MAX_STR_LENGTH];
+@@ -519,6 +574,7 @@ std::shared_ptr<WzPlayerRow> WzPlayerRow::make(uint32_t playerIdx, const std::sh
+ 
+ 	std::weak_ptr<WzMultiplayerOptionsTitleUI> titleUI(parent);
+ 
++#if !defined(WZ_OS_ANDROID)
+ 	// add team button (also displays the spectator "eye" for spectators)
+ 	widget->teamButton = std::make_shared<W_BUTTON>();
+ 	widget->teamButton->setGeometry(0, 0, MULTIOP_TEAMSWIDTH, MULTIOP_TEAMSHEIGHT);
+@@ -540,9 +596,14 @@ std::shared_ptr<WzPlayerRow> WzPlayerRow::make(uint32_t playerIdx, const std::sh
+ 		}
+ 	});
+ 
++#endif
+ 	// add player colour
+ 	widget->colorButton = std::make_shared<W_BUTTON>();
++#if defined(WZ_OS_ANDROID)
++	widget->colorButton->setGeometry(0, 0, MULTIOP_COLOUR_WIDTH, MULTIOP_PLAYERHEIGHT);
++#else
+ 	widget->colorButton->setGeometry(MULTIOP_TEAMSWIDTH, 0, MULTIOP_COLOUR_WIDTH, MULTIOP_PLAYERHEIGHT);
++#endif
+ 	widget->colorButton->UserData = playerIdx;
+ 	widget->colorButton->displayFunction = displayColour;
+ 	widget->attach(widget->colorButton);
+@@ -578,8 +639,13 @@ std::shared_ptr<WzPlayerRow> WzPlayerRow::make(uint32_t playerIdx, const std::sh
+ 	widget->playerInfo->setCalcLayout([](WIDGET *psWidget) {
+ 		auto psParent = std::dynamic_pointer_cast<WzPlayerRow>(psWidget->parent());
+ 		ASSERT_OR_RETURN(, psParent != nullptr, "Null parent");
++#if defined(WZ_OS_ANDROID)
++		int x0 = MULTIOP_COLOUR_WIDTH;
++		int width = psParent->width() - x0;
++#else
+ 		int x0 = MULTIOP_TEAMSWIDTH + MULTIOP_COLOUR_WIDTH;
+ 		int width = psParent->readyButtonContainer->x() - x0;
++#endif
+ 		psWidget->setGeometry(x0, 0, width, psParent->height());
+ 	});
+ 	widget->playerInfo->addOnClickHandler([playerIdx, titleUI](W_BUTTON& button){
+@@ -675,6 +741,7 @@ void WzPlayerRow::updateState()
+ 	const auto& aidata = getAIData();
+ 	const auto& locked = getLockedOptions();
+ 
++#if !defined(WZ_OS_ANDROID)
+ 	// update team button tooltip
+ 	if (NetPlay.players[playerIdx].isSpectator)
+ 	{
+@@ -693,8 +760,10 @@ void WzPlayerRow::updateState()
+ 		teamButton->setTip(nullptr);
+ 	}
+ 
++#endif
+ 	// hide team button if needed
+ 	bool trueMultiplayerMode = (bMultiPlayer && NetPlay.bComms) || (!NetPlay.isHost && ingame.localJoiningInProgress);
++#if !defined(WZ_OS_ANDROID)
+ 	if (!alliancesSetTeamsBeforeGame(game.alliance) && !NetPlay.players[playerIdx].isSpectator && !trueMultiplayerMode)
+ 	{
+ 		teamButton->hide();
+@@ -704,6 +773,7 @@ void WzPlayerRow::updateState()
+ 		teamButton->show();
+ 	}
+ 
++#endif
+ 	// update color tooltip
+ 	if ((selectedPlayer == playerIdx || NetPlay.isHost) && (!NetPlay.players[playerIdx].isSpectator))
+ 	{
+@@ -780,6 +850,9 @@ static std::shared_ptr<W_FORM> createReadyButtonContainerForm(int x, int y, int
+ 
+ void WzPlayerRow::updateReadyButton()
+ {
++#if defined(WZ_OS_ANDROID)
++	return; // no ready or difficulty button on compact rows
++#endif
+ 	const auto& aidata = getAIData();
+ 	const auto& locked = getLockedOptions();
+ 
+diff --git a/src/titleui/widgets/multilobbyoptions.cpp b/src/titleui/widgets/multilobbyoptions.cpp
+index edf3346ce..6b218b485 100644
+--- a/src/titleui/widgets/multilobbyoptions.cpp
++++ b/src/titleui/widgets/multilobbyoptions.cpp
+@@ -966,6 +966,7 @@ void WzMultiLobbyOptionsImpl::initialize(bool _isChallenge, const std::shared_pt
+ 		optionsList->addItem(wrapItemForList(mapWidget, displayWrappedMainRoomItem));
+ 	}
+ 
++#if !defined(WZ_OS_ANDROID)
+ 	// SECTION: "Match Options"
+ 	auto matchOptionsSection = std::make_shared<LobbyMultiOptionsSectionWidget>();
+ 	auto matchOptionsLabel = makeSectionLabelWidget(_("Match Options"));
+@@ -1126,9 +1127,11 @@ void WzMultiLobbyOptionsImpl::initialize(bool _isChallenge, const std::shared_pt
+ 		optionsList->addItem(wrapItemForList(technologyChoice));
+ 	}
+ 
++#endif
+ 	// Refresh values for match options
+ 	setGameOptionStates();
+ 
++#if !defined(WZ_OS_ANDROID)
+ 	// SECTION: "Limits"
+ 	auto limitsSection = std::make_shared<LobbyMultiOptionsSectionWidget>();
+ 	auto limitsLabel = makeSectionLabelWidget(_("Limits"));
+@@ -1161,6 +1164,7 @@ void WzMultiLobbyOptionsImpl::initialize(bool _isChallenge, const std::shared_pt
+ 	limitIconsWidgetWrapper->show(limitIconsWidget->numButtons() > 0);
+ 	optionsList->addItem(limitIconsWidgetWrapper);
+ 
++#endif
+ 	attach(optionsList);
+ }
+ 
+@@ -1193,6 +1197,7 @@ void WzMultiLobbyOptionsImpl::setGameOptionStates()
+ 		mapNameWidget->setString(formatMapName(game.map));
+ 	}
+ 
++#if !defined(WZ_OS_ANDROID)
+ 	auto setButtonState = [](const std::shared_ptr<LobbyMultiOptionsChoiceWidget>& mbw, int value, int state)
+ 	{
+ 		auto pButton = mbw->getButtonByValue(value);
+@@ -1227,6 +1232,7 @@ void WzMultiLobbyOptionsImpl::setGameOptionStates()
+ 	{
+ 		technologyChoice->choose(game.techLevel);
+ 	}
++#endif
+ }
+ 
+ bool WzMultiLobbyOptionsImpl::getShowTotalOptionVotes() const
+@@ -1247,11 +1253,13 @@ void WzMultiLobbyOptionsImpl::refreshData()
+ 	}
+ 	setShowTotalOptionVotesImpl(getShowTotalOptionVotes());
+ 
++#if !defined(WZ_OS_ANDROID)
+ 	// update limit icons
+ 	limitIconsWidget->clearButtons();
+ 	addLimitIcons(limitIconsWidget);
+ 	limitIconsWidgetWrapper->show(limitIconsWidget->numButtons() > 0);
+ 
++#endif
+ 	optionsList->setLayoutDirty();
+ }
+ 
 diff --git a/src/urlrequest_curl.cpp b/src/urlrequest_curl.cpp
 index 90eb75ea4..8ecdbc404 100644
 --- a/src/urlrequest_curl.cpp
