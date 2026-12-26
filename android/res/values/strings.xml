@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Speczone 2100</string>
+    <string name="unpacking">Unpacking game data (first start only)</string>
+    <string name="no_space">Not enough free space. Speczone 2100 needs about %1$d MB more.</string>
+    <string name="setup_failed">Could not unpack the game data: %1$s</string>
+    <string name="channel_name">Live match</string>
+    <string name="notification_title">Connected to a live game</string>
+    <string name="notification_text">Tap to go back to watching</string>
+</resources>

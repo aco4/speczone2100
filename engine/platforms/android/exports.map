@@ -1,0 +1,5 @@
+/* libmain.so: only what SDLActivity looks up. Everything else, OpenSSL included, stays private. */
+{
+	global: SDL_main;
+	local: *;
+};
