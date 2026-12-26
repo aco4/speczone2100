@@ -4,8 +4,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/env.sh"
 
-VERSION_NAME=4.7.0-spec2
-VERSION_CODE=4070002
+VERSION_NAME=4.7.0-spec3
+VERSION_CODE=4070003
 GAMEDATA=${GAMEDATA:-/usr/share/warzone2100}   # an installed, unmodified Warzone 2100 4.7.0
 GAMEDOC=${GAMEDOC:-/usr/share/doc/warzone2100}
 OUT="$HERE/../Speczone-2100-$VERSION_NAME.apk"
@@ -39,18 +39,24 @@ done
 [ "$("$LLVM/llvm-nm" -D --defined-only "$W/lib/libmain.so" | grep -c ' SDL_main$' || true)" = 1 ] || { echo "libmain.so does not export SDL_main"; exit 1; }
 
 echo "== package"
-python3 -I - "$W" "$GAMEDATA" "$GAMEDOC" "$ABI" <<'PY'
+python3 -I - "$W" "$GAMEDATA" "$GAMEDOC" "$ABI" "$HERE/../data" <<'PY'
 import hashlib, os, sys, zipfile
-work, data, doc, abi = sys.argv[1:]
+work, data, doc, abi, own = sys.argv[1:]
 # Left out: campaign mods, three of the four soundtracks, and the high quality terrain pack.
 names = ['base.wz', 'mp.wz', 'terrain_overrides/classic.wz', 'music/menu.opus']
 for top in ('fonts', 'music/albums/original_soundtrack'):
     for root, _, files in os.walk(os.path.join(data, top)):
         names += [os.path.relpath(os.path.join(root, f), data) for f in files]
-names.sort()
+files = {n: os.path.join(data, n) for n in names}
+# Our own files, such as the logo. The engine looks in base/ before base.wz, which stays unmodified.
+for root, _, found in os.walk(own):
+    for f in found:
+        p = os.path.join(root, f)
+        files[os.path.relpath(p, own)] = p
+names = sorted(files)
 listing, digest = [], hashlib.sha256()
 for n in names:
-    p = os.path.join(data, n)
+    p = files[n]
     with open(p, 'rb') as f:
         for block in iter(lambda: f.read(1 << 20), b''):
             digest.update(block)
@@ -63,7 +69,7 @@ with zipfile.ZipFile(f'{work}/base.apk', 'a', strict_timestamps=False) as z:
     z.writestr('assets/data.list', '\n'.join([version] + listing) + '\n', zipfile.ZIP_DEFLATED)
     for n in names:
         packed = zipfile.ZIP_DEFLATED if n.startswith('fonts/') else zipfile.ZIP_STORED
-        z.write(os.path.join(data, n), 'assets/data/' + n, packed)
+        z.write(files[n], 'assets/data/' + n, packed)
     for n in ('COPYING', 'COPYING.NONGPL', 'COPYING.README', 'AUTHORS', 'copyright'):
         p = os.path.join(doc, n)
         if os.path.isfile(p):
