@@ -2,8 +2,13 @@
 package app.speczone2100;
 
 import android.content.Intent;
+import android.os.Build;
+import android.os.Bundle;
 import android.os.Process;
 import android.util.Log;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 
 import org.libsdl.app.SDLActivity;
 
@@ -23,6 +28,59 @@ public class GameActivity extends SDLActivity {
     private static final Pattern HOST_AND_PORT =
             Pattern.compile("(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,252})|\\[[0-9A-Fa-f:.]{2,45}\\])(?::[0-9]{1,5})?");
     private static final Pattern LOBBY_GAME_ID = Pattern.compile("[A-Za-z0-9-]{1,64}");
+
+    private final Runnable hideSystemBars = this::hideSystemBars;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().getDecorView().setOnApplyWindowInsetsListener((view, insets) -> {
+                // Bars swiped in for a moment do not count as visible here: Android hides those itself
+                if (insets.isVisible(WindowInsets.Type.statusBars()) && !insets.isVisible(WindowInsets.Type.ime())) {
+                    hideSystemBarsIn(1000);
+                }
+                return view.onApplyWindowInsets(insets);
+            });
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            hideSystemBars();
+            hideSystemBarsIn(500); // again, once the notification shade or dialog has finished closing
+        }
+    }
+
+    private void hideSystemBarsIn(long milliseconds) {
+        View decor = getWindow().getDecorView();
+        decor.removeCallbacks(hideSystemBars);
+        decor.postDelayed(hideSystemBars, milliseconds);
+    }
+
+    /**
+     * SDL hides the bars by setting flags on the view, which does nothing if they are set already.
+     * So when Android brings the status bar back by itself, SDL's attempts to hide it have no effect.
+     */
+    private void hideSystemBars() {
+        if (!hasWindowFocus()) {
+            return; // onWindowFocusChanged takes care of it later
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsets.Type.systemBars());
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        }
+    }
 
     @Override
     protected String[] getLibraries() {

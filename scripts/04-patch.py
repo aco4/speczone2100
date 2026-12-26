@@ -477,6 +477,10 @@ edit(P, '''	frameUpdate(); // General housekeeping
 	{
 		wasInBackground = !wasInBackground;
 		sound_SetSilenced(wasInBackground);
+		if (wasInBackground)
+		{
+			saveConfig(); // Android may close the app from here without letting it shut down
+		}
 	}
 #if defined(WZ_OS_ANDROID)
 	// Keep the phone from suspending the app while it is connected to a game, even with the screen off
@@ -683,6 +687,93 @@ edit('src/screens/joiningscreen.cpp', '''		txt = _("Game is full");
 #else
 		txt = _("Game is full");
 #endif
+''')
+
+# The automatic display scale treats 100% as "not chosen yet", so remember when it was chosen
+edit('src/titleui/options/interfaceoptions.cpp', '''				war_SetDisplayScale(newValue);
+''', '''				war_SetDisplayScale(newValue);
+#if defined(WZ_OS_ANDROID)
+				war_setAutoAdjustDisplayScale(false);
+#endif
+''')
+# The first start picks the largest scale that fits, so a smaller one is the user's choice: don't question it
+edit(F, '''		if ((suggestedDisplayScale > currentDisplayScale)
+''', '''#if defined(WZ_OS_ANDROID)
+		suggestedDisplayScale = currentDisplayScale;
+#endif
+		if ((suggestedDisplayScale > currentDisplayScale)
+''')
+
+L = 'src/multiint.cpp'
+# This app only watches: never offer to play, and answer "no" when a host asks
+edit(L, '''	bool displayMoveToPlayersButton = canChangeSpectatorStatus && isSpectator;
+''', '''	bool displayMoveToPlayersButton = canChangeSpectatorStatus && isSpectator;
+#if defined(WZ_OS_ANDROID)
+	displayMoveToPlayersButton = displayMoveToPlayersButton && NetPlay.isHost;
+#endif
+''')
+before(L, '''		if (!hasNotificationsWithTag(SLOTTYPE_REQUEST_TAG))
+''', '''#if defined(WZ_OS_ANDROID)
+		if (!desiredIsSpectator)
+		{
+			// Asking for the slot type we already have is how a client declines
+			SendPlayerSlotTypeRequest(selectedPlayer, true);
+			return true;
+		}
+#endif
+
+''')
+# Focusing the edit box brings up the on-screen keyboard, over the chat
+edit(L, '''	// Auto-click edit box
+	W_CONTEXT sContext = W_CONTEXT::ZeroContext();
+	editBox->clicked(&sContext);
+''', '''	if (wzSeemsLikeNonTouchPlatform())
+	{
+		// Auto-click edit box
+		W_CONTEXT sContext = W_CONTEXT::ZeroContext();
+		editBox->clicked(&sContext);
+	}
+''')
+
+# The button that opens the player stats is 37 x 17: draw it at twice the size, and let the whole corner around it count
+T = 'src/spectatorwidgets.cpp'
+before(T, 'bool specLayerInit(bool showButton /*= true*/)\n', '''#if defined(WZ_OS_ANDROID)
+constexpr int SPEC_STATS_ICON_X = 12; // within the button
+constexpr int SPEC_STATS_ICON_Y = 6;
+constexpr int SPEC_STATS_ICON_SCALE = 2;
+
+static void displayLargeSpecStatsButton(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
+{
+	if (bDisplayMultiJoiningStatus)
+	{
+		return;
+	}
+	const bool highlight = (psWidget->getState() & WBUT_HIGHLIGHT) != 0;
+	const Vector2f size(iV_GetImageWidth(IntImages, IMAGE_SPECSTATS_UP) * SPEC_STATS_ICON_SCALE, iV_GetImageHeight(IntImages, IMAGE_SPECSTATS_UP) * SPEC_STATS_ICON_SCALE);
+	iV_DrawImageTint(IntImages, (highlight) ? IMAGE_SPECSTATS_DOWN : IMAGE_SPECSTATS_UP,
+		xOffset + psWidget->x() + SPEC_STATS_ICON_X, yOffset + psWidget->y() + SPEC_STATS_ICON_Y, WZCOL_WHITE, size);
+}
+#endif
+
+''')
+edit(T, '''			specStatsButton->setGeometry(x, y, width, height);
+''', '''#if defined(WZ_OS_ANDROID)
+			specStatsButton->displayFunction = displayLargeSpecStatsButton;
+			x = 2; // not 0: touchcontrols.cpp parks the mouse at 0, 0, where it must not bring up the tooltip
+			y = 2;
+			width = width * SPEC_STATS_ICON_SCALE + 2 * SPEC_STATS_ICON_X;
+			height = height * SPEC_STATS_ICON_SCALE + 2 * SPEC_STATS_ICON_Y;
+#endif
+			specStatsButton->setGeometry(x, y, width, height);
+''')
+# Messages start below that button
+edit('src/console.cpp', '''		setConsoleSizePos(16, (!challengeActive && (game.type == LEVEL_TYPE::SKIRMISH)) ? 32 : (32 + TIMER_Y), pie_GetVideoBufferWidth() - 32);
+''', '''#if defined(WZ_OS_ANDROID)
+		constexpr int consoleY = 48;
+#else
+		constexpr int consoleY = 32;
+#endif
+		setConsoleSizePos(16, (!challengeActive && (game.type == LEVEL_TYPE::SKIRMISH)) ? consoleY : (consoleY + TIMER_Y), pie_GetVideoBufferWidth() - 32);
 ''')
 
 # A tap is a left click. In this mode it selects, and on the minimap it moves the view; in the other it gives orders.
