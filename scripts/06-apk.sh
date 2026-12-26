@@ -4,8 +4,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/env.sh"
 
-VERSION_NAME=4.7.0-spec1
-VERSION_CODE=4070001
+VERSION_NAME=4.7.0-spec2
+VERSION_CODE=4070002
 GAMEDATA=${GAMEDATA:-/usr/share/warzone2100}   # an installed, unmodified Warzone 2100 4.7.0
 GAMEDOC=${GAMEDOC:-/usr/share/doc/warzone2100}
 OUT="$HERE/../Speczone-2100-$VERSION_NAME.apk"
