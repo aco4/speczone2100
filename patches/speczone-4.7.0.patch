@@ -1,3 +1,9 @@
+diff --git a/3rdparty/GameNetworkingSockets b/3rdparty/GameNetworkingSockets
+--- a/3rdparty/GameNetworkingSockets
++++ b/3rdparty/GameNetworkingSockets
+@@ -1 +1 @@
+-Subproject commit 71be7efe3b309c11fb1ae4d12c16cf6eff9beb73
++Subproject commit 71be7efe3b309c11fb1ae4d12c16cf6eff9beb73-dirty
 diff --git a/CMakeLists.txt b/CMakeLists.txt
 index 5012b2881..9b79eb89b 100644
 --- a/CMakeLists.txt
@@ -102,7 +108,7 @@ index fd2d62a2c..5cc5edafe 100644
  	ExternalProject_Add(libjpeg-turbo-ext
  		SOURCE_DIR		"${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/libjpeg-turbo"
 diff --git a/lib/ivis_opengl/gfx_api_gl.cpp b/lib/ivis_opengl/gfx_api_gl.cpp
-index 21177ce6c..11d212cae 100644
+index 21177ce6c..6f531b32f 100644
 --- a/lib/ivis_opengl/gfx_api_gl.cpp
 +++ b/lib/ivis_opengl/gfx_api_gl.cpp
 @@ -21,6 +21,7 @@
@@ -113,7 +119,40 @@ index 21177ce6c..11d212cae 100644
  #include "lib/exceptionhandler/dumpinfo.h"
  #include "lib/framework/physfs_ext.h"
  #include "lib/framework/wzpaths.h"
-@@ -3496,8 +3497,8 @@ bool gl_context::_initialize(const gfx_api::backend_Impl_Factory& impl, int32_t
+@@ -1368,6 +1369,13 @@ void gl_pipeline_state_object::bind()
+ 	}
+ }
+ 
++// Replace #error message text so mobile shader compilers accept inactive directives.
++static void stripShaderErrorMessageText(std::string& shaderStr)
++{
++	static const std::regex re("[ \t]*#[ \t]*error[^\r\n]*");
++	shaderStr = std::regex_replace(shaderStr, re, "#error unsupported_shader_version");
++}
++
+ // Read shader into text buffer
+ std::string gl_pipeline_state_object::readShaderBuf(const std::string& name, std::vector<std::string> ancestorIncludePaths)
+ {
+@@ -1401,6 +1409,7 @@ std::string gl_pipeline_state_object::readShaderBuf(const std::string& name, std
+ 	std::vector<std::string> ancestorIncludesPlusMe = ancestorIncludePaths;
+ 	ancestorIncludesPlusMe.push_back(name);
+ 	patchShaderHandleIncludes(strResult, ancestorIncludesPlusMe);
++	stripShaderErrorMessageText(strResult);
+ 
+ 	return strResult;
+ }
+@@ -2572,6 +2581,10 @@ gfx_api::pipeline_state_object* gl_context::build_pipeline(gfx_api::pipeline_sta
+ void gl_context::bind_pipeline(gfx_api::pipeline_state_object* pso, bool notextures)
+ {
+ 	gl_pipeline_id* newPSOId = static_cast<gl_pipeline_id*>(pso);
++	if (newPSOId == nullptr)
++	{
++		return;
++	}
+ 	// lookup pipeline
+ 	auto& pipelineInfo = createdPipelines[newPSOId->psoID];
+ 	gl_pipeline_state_object* new_program = pipelineInfo.pso;
+@@ -3496,8 +3509,8 @@ bool gl_context::_initialize(const gfx_api::backend_Impl_Factory& impl, int32_t
  	//	glEnable(GL_CULL_FACE);
  	wzGLCheckErrors();
  
@@ -124,7 +163,7 @@ index 21177ce6c..11d212cae 100644
  
  	// initialize default (0) textures
  	if (!createDefaultTextures())
-@@ -4071,11 +4072,13 @@ bool gl_context::initGLContext()
+@@ -4071,11 +4084,13 @@ bool gl_context::initGLContext()
  	wzGLClearErrors();
  
  #if defined(WZ_GL_KHR_DEBUG_SUPPORTED)
@@ -138,7 +177,7 @@ index 21177ce6c..11d212cae 100644
  
  #if !defined(__EMSCRIPTEN__)
  	if (GLAD_GL_VERSION_3_0) // if context is OpenGL 3.0+
-@@ -4797,8 +4800,8 @@ void gl_context::handleWindowSizeChange(unsigned int oldWidth, unsigned int oldH
+@@ -4797,8 +4812,8 @@ void gl_context::handleWindowSizeChange(unsigned int oldWidth, unsigned int oldH
  	// Re-create scene FBOs using new size (if drawable size is of reasonable dimensions)
  	if (viewportWidth > 0 && viewportHeight > 0)
  	{
@@ -149,7 +188,7 @@ index 21177ce6c..11d212cae 100644
  
  		if (sceneFramebufferWidth != newSceneFramebufferWidth || sceneFramebufferHeight != newSceneFramebufferHeight)
  		{
-@@ -4822,7 +4825,7 @@ std::pair<uint32_t, uint32_t> gl_context::getDrawableDimensions()
+@@ -4822,7 +4837,7 @@ std::pair<uint32_t, uint32_t> gl_context::getDrawableDimensions()
  
  bool gl_context::shouldDraw()
  {
@@ -158,7 +197,7 @@ index 21177ce6c..11d212cae 100644
  }
  
  void gl_context::shutdown()
-@@ -5190,6 +5193,18 @@ void gl_context::deleteSceneRenderpass()
+@@ -5190,6 +5205,18 @@ void gl_context::deleteSceneRenderpass()
  	}
  }
  
@@ -596,6 +635,24 @@ index 3a5395f38..273c5dc08 100644
  
  	// Set a default map to prevent hosting games without a map.
  	sstrcpy(game.map, DEFAULTSKIRMISHMAP);
+diff --git a/src/console.cpp b/src/console.cpp
+index a1b37df84..d6b1d2cc6 100644
+--- a/src/console.cpp
++++ b/src/console.cpp
+@@ -148,7 +148,12 @@ void	initConsoleMessages()
+ 
+ 	//	Set up the main console size and position x,y,width
+ 	setConsoleCalcLayout([]() {
+-		setConsoleSizePos(16, (!challengeActive && (game.type == LEVEL_TYPE::SKIRMISH)) ? 32 : (32 + TIMER_Y), pie_GetVideoBufferWidth() - 32);
++#if defined(WZ_OS_ANDROID)
++		constexpr int consoleY = 48;
++#else
++		constexpr int consoleY = 32;
++#endif
++		setConsoleSizePos(16, (!challengeActive && (game.type == LEVEL_TYPE::SKIRMISH)) ? consoleY : (consoleY + TIMER_Y), pie_GetVideoBufferWidth() - 32);
+ 
+ 		historyConsole.topX = HISTORYBOX_X;
+ 		historyConsole.topY = HISTORYBOX_Y;
 diff --git a/src/display.cpp b/src/display.cpp
 index 9f1b1bd81..5f1a45c02 100644
 --- a/src/display.cpp
@@ -611,7 +668,7 @@ index 9f1b1bd81..5f1a45c02 100644
  }
  
 diff --git a/src/frontend.cpp b/src/frontend.cpp
-index 1a2497b52..370fe09de 100644
+index 1a2497b52..b78feccce 100644
 --- a/src/frontend.cpp
 +++ b/src/frontend.cpp
 @@ -213,6 +213,16 @@ void startTitleMenu()
@@ -674,6 +731,117 @@ index 1a2497b52..370fe09de 100644
  	case FRONTEND_MULTIPLAYER:
  		changeTitleMode(MULTI);
  #if defined(__EMSCRIPTEN__)
+@@ -1176,6 +1213,9 @@ void frontendScreenSizeDidChange(int oldWidth, int oldHeight, int newWidth, int
+ 		&& (newWidth >= WZ_SUGGESTED_MAX_LOGICAL_SCREEN_SIZE_DIMENSION || newHeight >= WZ_SUGGESTED_MAX_LOGICAL_SCREEN_SIZE_DIMENSION))
+ 	{
+ 		unsigned int suggestedDisplayScale = wzGetSuggestedDisplayScaleForCurrentWindowSize(WZ_SUGGESTED_MAX_LOGICAL_SCREEN_SIZE_DIMENSION);
++#if defined(WZ_OS_ANDROID)
++		suggestedDisplayScale = currentDisplayScale;
++#endif
+ 		if ((suggestedDisplayScale > currentDisplayScale)
+ 			&& !hasNotificationsWithTag(DISPLAY_SCALE_PROMPT_INCREASE_TAG, NotificationScope::DISPLAYED_ONLY))
+ 		{
+diff --git a/src/hci.cpp b/src/hci.cpp
+index 32abd2ca9..97a2d559f 100644
+--- a/src/hci.cpp
++++ b/src/hci.cpp
+@@ -364,6 +364,13 @@ void setReticuleButtonDimensions(W_BUTTON &button, const WzString &filename)
+ 	if (image)
+ 	{
+ 		// set the button width/height based on the "normal" image dimensions (preserving the current x, y)
++#if defined(WZ_OS_ANDROID)
++		if (button.id == IDRET_INTEL_MAP || button.id == IDRET_OPTIONS)
++		{
++			button.setGeometry(button.x(), button.y(), ANDROID_HEX_W, ANDROID_HEX_H);
++		}
++		else
++#endif
+ 		button.setGeometry(button.x(), button.y(), image->Width / 2, image->Height / 2);
+ 
+ 		// add a custom hit-testing function that uses a tighter bounding ellipse
+@@ -2285,8 +2292,14 @@ bool intAddInGameOptionsButton()
+ 			ASSERT_OR_RETURN(, psIngameOptButton != nullptr, "Wrong button type?");
+ 			int w = psWidget->width();
+ 			int h = psWidget->height();
++#if defined(WZ_OS_ANDROID)
++			// Third of the centred bottom row [stats][north][options][intel]
++			int x0 = ANDROID_HEX_ROW_X0(screenWidth) + 2 * (ANDROID_HEX_W + ANDROID_HEX_GAP);
++			int y0 = ANDROID_HEX_ROW_Y0(screenHeight);
++#else
+ 			int x0 = screenWidth - (w + psIngameOptButton->getMarginX());
+ 			int y0 = psIngameOptButton->getMarginTop();
++#endif
+ 			psWidget->setGeometry(x0, y0, w, h);
+ 		}));
+ 		button->addOnClickHandler([](W_BUTTON&) {
+@@ -2319,6 +2332,9 @@ void intHideInGameOptionsButton()
+ 	}
+ }
+ 
++#if defined(WZ_OS_ANDROID)
++static void androidNoDisplay(WIDGET *, UDWORD, UDWORD) {}
++#endif
+ /* Add the reticule widgets to the widget screen */
+ bool intAddReticule()
+ {
+@@ -2333,10 +2349,25 @@ bool intAddReticule()
+ 	parent->attach(retForm);
+ 	retForm->id = IDRET_FORM;
+ 	retForm->setCalcLayout(LAMBDA_CALCLAYOUT_SIMPLE({
++#if defined(WZ_OS_ANDROID)
++		psWidget->setGeometry(ANDROID_HEX_ROW_X0(screenWidth) + 3 * (ANDROID_HEX_W + ANDROID_HEX_GAP), ANDROID_HEX_ROW_Y0(screenHeight), ANDROID_HEX_W, ANDROID_HEX_H);
++#else
+ 		psWidget->setGeometry(RET_X, RET_Y, RET_FORMWIDTH, RET_FORMHEIGHT);
++#endif
+ 	}));
++#if defined(WZ_OS_ANDROID)
++	retForm->displayFunction = androidNoDisplay; // no blue frame behind the intel button
++#endif
+ 	for (int i = 0; i < NUMRETBUTS; i++)
+ 	{
++#if defined(WZ_OS_ANDROID)
++		// Only the intelligence display button stays; the rest of the bottom-left reticule
++		// takes screen space a phone cannot spare.
++		if (ReticuleEnabled[i].id != IDRET_INTEL_MAP)
++		{
++			continue;
++		}
++#endif
+ 		// Set the x,y members of a button widget initialiser
+ 		//
+ 		/* Default button data */
+@@ -2363,6 +2394,12 @@ bool intAddReticule()
+ 		else
+ 		{
+ 			setReticuleButtonDimensions(*retbutstats[i].button, retbutstats[i].filename);
++#if defined(WZ_OS_ANDROID)
++			// The form is the intel button's slot in the bottom-centre row; the button fills it.
++			retbutstats[i].button->setCalcLayout([](WIDGET *psWidget) {
++				psWidget->setGeometry(0, 0, ANDROID_HEX_W, ANDROID_HEX_H);
++			});
++#endif
+ 		}
+ 	}
+ 	ReticuleUp = true;
+diff --git a/src/hci.h b/src/hci.h
+index 5efd233a6..506649839 100644
+--- a/src/hci.h
++++ b/src/hci.h
+@@ -102,6 +102,14 @@ enum  				  // Reticule button indecies.
+ #define RET_Y				(324+E_H)
+ #define RET_FORMWIDTH		132
+ #define RET_FORMHEIGHT		132
++#if defined(WZ_OS_ANDROID)
++// Bottom-centre row of hexagonal buttons: stats, north, options, intel
++#define ANDROID_HEX_W 76
++#define ANDROID_HEX_H 60
++#define ANDROID_HEX_GAP 8
++#define ANDROID_HEX_ROW_X0(screenW) (static_cast<int>(screenW) / 2 - (4 * ANDROID_HEX_W + 3 * ANDROID_HEX_GAP) / 2)
++#define ANDROID_HEX_ROW_Y0(screenH) (static_cast<int>(screenH) - ANDROID_HEX_H - 2)
++#endif
+ 
+ // chat stuff
+ #define CHAT_CONSOLEBOX	0x4A001
 diff --git a/src/ingameop.h b/src/ingameop.h
 index 2af4af066..cae0e06d3 100644
 --- a/src/ingameop.h
@@ -703,7 +871,7 @@ index 2af4af066..cae0e06d3 100644
  enum
  {
 diff --git a/src/main.cpp b/src/main.cpp
-index 46522b86e..e13373014 100644
+index 46522b86e..5efa798b5 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -117,6 +117,8 @@
@@ -741,7 +909,7 @@ index 46522b86e..e13373014 100644
  	std::string dirSeparator(PHYSFS_getDirSeparator());
  
  	if (!PHYSFS_exists("gamedesc.lev"))
-@@ -1174,6 +1187,18 @@ static void runTitleLoop()
+@@ -1174,6 +1187,22 @@ static void runTitleLoop()
  void mainLoop()
  {
  	frameUpdate(); // General housekeeping
@@ -752,6 +920,10 @@ index 46522b86e..e13373014 100644
 +	{
 +		wasInBackground = !wasInBackground;
 +		sound_SetSilenced(wasInBackground);
++		if (wasInBackground)
++		{
++			saveConfig(); // Android may close the app from here without letting it shut down
++		}
 +	}
 +#if defined(WZ_OS_ANDROID)
 +	// Keep the phone from suspending the app while it is connected to a game, even with the screen off
@@ -760,7 +932,7 @@ index 46522b86e..e13373014 100644
  
  	pie_ScreenFrameRenderBegin();
  
-@@ -1763,6 +1788,9 @@ int realmain(int argc, char *argv[])
+@@ -1763,6 +1792,9 @@ int realmain(int argc, char *argv[])
  	debug_register_callback(debug_callback_emscripten_log, nullptr, nullptr, nullptr);
  #endif
  	debug_register_callback(debug_callback_stderr, nullptr, nullptr, nullptr);
@@ -770,7 +942,7 @@ index 46522b86e..e13373014 100644
  #if defined(_WIN32) && defined(DEBUG_INSANE)
  	debug_register_callback(debug_callback_win32debug, NULL, NULL, NULL);
  #endif // WZ_OS_WIN && DEBUG_INSANE
-@@ -2131,6 +2159,8 @@ int realmain(int argc, char *argv[])
+@@ -2131,6 +2163,8 @@ int realmain(int argc, char *argv[])
  
  	osSpecificPostInit();
  
@@ -779,6 +951,210 @@ index 46522b86e..e13373014 100644
  	wzMainEventLoop(mainShutdown);
  
  	int exitCode = wzGetQuitExitCode();
+diff --git a/src/multiint.cpp b/src/multiint.cpp
+index bf8e18657..e50e05662 100644
+--- a/src/multiint.cpp
++++ b/src/multiint.cpp
+@@ -2053,6 +2053,9 @@ void WzMultiplayerOptionsTitleUI::openTeamChooser(uint32_t player)
+ 	bool canChangeSpectatorStatus = !locked.spectators && NetPlay.bComms && isHumanPlayer(player) && (player != NetPlay.hostPlayer) && (NetPlay.isHost || player == selectedPlayer);
+ 	bool displayMoveToSpectatorsButton = canChangeSpectatorStatus && !isSpectator && (currSpectatorInfo.availableSpectatorSlots() > 0 || (NetPlay.isHost && NETcanOpenNewSpectatorSlot()));
+ 	bool displayMoveToPlayersButton = canChangeSpectatorStatus && isSpectator;
++#if defined(WZ_OS_ANDROID)
++	displayMoveToPlayersButton = displayMoveToPlayersButton && NetPlay.isHost;
++#endif
+ 	canChangeSpectatorStatus = canChangeSpectatorStatus && (displayMoveToSpectatorsButton || displayMoveToPlayersButton);
+ 
+ 	if (!canChangeTeams && !canKickPlayer && !canChangeSpectatorStatus)
+@@ -2277,7 +2280,7 @@ void WzMultiplayerOptionsTitleUI::openColourChooser(uint32_t player)
+ 	auto psParentForm = (W_FORM *)widgGetFromID(psWScreen, MULTIOP_PLAYERS);
+ 	auto psInlineChooserForm = addInlineChooserBlueForm(psInlineChooserOverlayScreen, psParentForm, MULTIOP_COLCHOOSER_FORM, "",
+ 		PLAYERBOX_X0, std::max(playerRowY0(player), 0),
+-		MULTIOP_ROW_WIDTH, MULTIOP_PLAYERHEIGHT*2-8);
++		MULTIOP_ROW_WIDTH, 38*2-8);
+ 	ASSERT(psInlineChooserForm != nullptr, "Failed to create form");
+ 
+ 	// add the flags
+@@ -2347,7 +2350,7 @@ void WzMultiplayerOptionsTitleUI::openColourChooser(uint32_t player)
+ 		};
+ 
+ 		addMultiButWithClickHandler(psInlineChooserForm, MULTIOP_FACCHOOSER + i,
+-			i * (facW * spaceDiv + space) / spaceDiv + PLAYERBOX_X0,  MULTIOP_PLAYERHEIGHT, // x, y
++			i * (facW * spaceDiv + space) / spaceDiv + PLAYERBOX_X0,  38, // x, y
+ 			facW, facH,  // w, h
+ 			to_localized_string(static_cast<FactionID>(i)),
+ 			IMAGE_FACTION_NORMAL+i, IMAGE_FACTION_NORMAL_HI+i, IMAGE_FACTION_NORMAL_HI+i, onClickHandler
+@@ -3142,6 +3145,15 @@ static bool recvPlayerSlotTypeRequestAndPop(WzMultiplayerOptionsTitleUI& titleUI
+ 			return false;
+ 		}
+ 
++#if defined(WZ_OS_ANDROID)
++		if (!desiredIsSpectator)
++		{
++			// Asking for the slot type we already have is how a client declines
++			SendPlayerSlotTypeRequest(selectedPlayer, true);
++			return true;
++		}
++#endif
++
+ 		if (!hasNotificationsWithTag(SLOTTYPE_REQUEST_TAG))
+ 		{
+ 			WZ_Notification notification;
+@@ -3788,6 +3800,9 @@ void WzMultiplayerOptionsTitleUI::addPlayerBox(bool players)
+ 		ASSERT_OR_RETURN(, spectatorAddButton != nullptr, "Unable to create or find button");
+ 		if ((playerDisplayView == WzPlayerBoxTabs::PlayerDisplayView::Spectators) && (numSlotsDisplayed < (MAX_PLAYERS_IN_GUI)) && spectatorSlotsSupported() && NetPlay.isHost)
+ 		{
++#if defined(WZ_OS_ANDROID)
++			spectatorAddButton->setGeometry(PLAYERBOX_X0, playerBoxHeight(numSlotsDisplayed), MULTIOP_PLAYERWIDTH, MULTIOP_PLAYERHEIGHT);
++#endif
+ 			// spectator add button should be visible
+ 			spectatorAddButton->show();
+ 		}
+@@ -4249,9 +4264,12 @@ void ChatBoxWidget::openQuickChatOverlay()
+ void ChatBoxWidget::closeQuickChatOverlay()
+ {
+ 	widgRemoveOverlayScreen(quickChatOverlayScreen);
+-	// Auto-click edit box
+-	W_CONTEXT sContext = W_CONTEXT::ZeroContext();
+-	editBox->clicked(&sContext);
++	if (wzSeemsLikeNonTouchPlatform())
++	{
++		// Auto-click edit box
++		W_CONTEXT sContext = W_CONTEXT::ZeroContext();
++		editBox->clicked(&sContext);
++	}
+ }
+ 
+ ChatBoxWidget::~ChatBoxWidget()
+@@ -4396,11 +4414,32 @@ constexpr int MULTIOP_CHATEDITAREA_HEIGHT = MULTIOP_CHATEDITH + (MULTIOP_CHATEDI
+ 
+ void ChatBoxWidget::geometryChanged()
+ {
++#if defined(WZ_OS_ANDROID)
++	// Android: the edit area sits at the top, out of the on-screen keyboard's way
++	constexpr int CHATEDITH = MULTIOP_CHATEDITH + MULTIOP_CHATEDITH / 2; // 1.5x for fingers
++	constexpr int EDITAREA_HEIGHT = CHATEDITH + (MULTIOP_CHATEDITAREA_INSET * 2);
++	auto messagesHeight = height() - EDITAREA_HEIGHT - 1;
++	messages->setGeometry(1, 1 + EDITAREA_HEIGHT, width() - 2, messagesHeight);
++
++	int messageEditAreaY0 = 1 + MULTIOP_CHATEDITAREA_INSET;
++#else
+ 	auto messagesHeight = height() - MULTIOP_CHATEDITAREA_HEIGHT - 1;
+ 	messages->setGeometry(1, 1, width() - 2, messagesHeight);
+ 
+ 	int messageEditAreaY0 = messages->y() + messagesHeight + MULTIOP_CHATEDITAREA_INSET;
++#endif
++
++#if defined(WZ_OS_ANDROID)
++	quickChatButton->setGeometry(MULTIOP_CHATEDITAREA_INSET, messageEditAreaY0, quickChatButton->width(), CHATEDITH);
++	if (optionsButton)
++	{
++		optionsButton->setGeometry(width() - MULTIOP_CHATEDITAREA_INSET - optionsButton->width(), messageEditAreaY0, optionsButton->width(), CHATEDITH);
++	}
++	int buttonsWidth = quickChatButton->width() + ((optionsButton) ? optionsButton->width() : 0);
+ 
++	int chatEditBoxWidth = width() - (MULTIOP_CHATEDITAREA_INSET * 2) - buttonsWidth - (MULTIOP_CHATEDITAREA_INTERNAL_PADDING * 2);
++	editBox->setGeometry(quickChatButton->x() + quickChatButton->width() + MULTIOP_CHATEDITAREA_INTERNAL_PADDING, messageEditAreaY0, chatEditBoxWidth, CHATEDITH);
++#else
+ 	quickChatButton->setGeometry(MULTIOP_CHATEDITAREA_INSET, messageEditAreaY0, quickChatButton->width(), MULTIOP_CHATEDITH);
+ 	if (optionsButton)
+ 	{
+@@ -4410,6 +4449,7 @@ void ChatBoxWidget::geometryChanged()
+ 
+ 	int chatEditBoxWidth = width() - (MULTIOP_CHATEDITAREA_INSET * 2) - buttonsWidth - (MULTIOP_CHATEDITAREA_INTERNAL_PADDING * 2);
+ 	editBox->setGeometry(quickChatButton->x() + quickChatButton->width() + MULTIOP_CHATEDITAREA_INTERNAL_PADDING, messageEditAreaY0, chatEditBoxWidth, MULTIOP_CHATEDITH);
++#endif
+ }
+ 
+ void ChatBoxWidget::display(int xOffset, int yOffset)
+@@ -4427,6 +4467,13 @@ void ChatBoxWidget::display(int xOffset, int yOffset)
+ 	pie_UniTransBoxFill(messageEditAreaX0 + 1, messageEditAreaY0, messageEditAreaX0 + width() - 1, y0 + height() - 1, pal_RGBA(0,0,100,80));
+ 
+ 	iV_Line(messageEditAreaX0 + 1, messageEditAreaY0, messageEditAreaX0 + width() - 1, messageEditAreaY0, WZCOL_FORM_DARK);
++#if defined(WZ_OS_ANDROID)
++	// Android: the edit area is at the top, so fill and line there instead
++	constexpr int DISPLAY_CHATEDITH = MULTIOP_CHATEDITH + MULTIOP_CHATEDITH / 2;
++	int editAreaFillY1 = y0 + 1 + DISPLAY_CHATEDITH + (MULTIOP_CHATEDITAREA_INSET * 2);
++	pie_UniTransBoxFill(x0 + 1, y0 + 1, x0 + width() - 1, editAreaFillY1, pal_RGBA(0,0,100,80));
++	iV_Line(x0 + 1, editAreaFillY1, x0 + width() - 1, editAreaFillY1, WZCOL_FORM_DARK);
++#endif
+ }
+ 
+ void ChatBoxWidget::initializeMessages(bool preserveOldChat)
+@@ -7040,6 +7087,14 @@ void displayAi(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
+ 			break;
+ 		}
+ 	}
++#if defined(WZ_OS_ANDROID)
++	if (psWidget->height() == MULTIOP_PLAYERHEIGHT)
++	{
++		cache.wzText.setText(displayText, font_small);
++		cache.wzText.render(x + 10, y + (psWidget->height() - cache.wzText.lineSize()) / 2 - cache.wzText.aboveBase(), textColor);
++		return;
++	}
++#endif
+ 	cache.wzText.setText(displayText, font_regular);
+ 	cache.wzText.render(x + 10, y + 22, textColor);
+ }
+@@ -7068,6 +7123,12 @@ static void displayDifficulty(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
+ 
+ 	ASSERT_OR_RETURN(, j < difficultyList.size(), "Bad difficulty found: %d", j);
+ 	drawBlueBox(x, y, psWidget->width(), psWidget->height());
++#if defined(WZ_OS_ANDROID)
++	iV_DrawImageFileAnisotropic(FrontImages, difficultyIcon(j), x + 5, y, Vector2f(13, 13));
++	cache.wzDifficultyText.setText(gettext(difficultyList[j]), font_small);
++	cache.wzDifficultyText.render(x + 24, y + (psWidget->height() - cache.wzDifficultyText.lineSize()) / 2 - cache.wzDifficultyText.aboveBase(), WZCOL_FORM_TEXT);
++	return;
++#endif
+ 	iV_DrawImage(FrontImages, difficultyIcon(j), x + 5, y + 5);
+ 	cache.wzDifficultyText.setText(gettext(difficultyList[j]), font_regular);
+ 	cache.wzDifficultyText.render(x + 42, y + 22, WZCOL_FORM_TEXT);
+diff --git a/src/multiint.h b/src/multiint.h
+index 8ec30d71a..bcd86e623 100644
+--- a/src/multiint.h
++++ b/src/multiint.h
+@@ -252,7 +252,11 @@ void multiClearHostRequestMoveToPlayer(uint32_t playerIdx);
+ #define MULTIOP_PLAYERSW		298
+ #define MULTIOP_PLAYERS_TABS	10232
+ #define MULTIOP_PLAYERS_TABS_H	24
++#if defined(WZ_OS_ANDROID)
++#define MULTIOP_PLAYERSH		(MULTIOP_PLAYERS_TABS_H + 1 + 10 * 13)
++#else
+ #define MULTIOP_PLAYERSH		(384 + MULTIOP_PLAYERS_TABS_H + 1)
++#endif
+ #define MULTIOP_BLIND_WAITING_ROOM	10233
+ 
+ #define MULTIOP_ROW_WIDTH		298
+@@ -261,7 +265,11 @@ void multiClearHostRequestMoveToPlayer(uint32_t playerIdx);
+ #define MULTIOP_TEAMS_START		102310			//List of teams
+ #define MULTIOP_TEAMS_END		102341
+ #define MULTIOP_TEAMSWIDTH		28
++#if defined(WZ_OS_ANDROID)
++#define	MULTIOP_TEAMSHEIGHT		13
++#else
+ #define	MULTIOP_TEAMSHEIGHT		38
++#endif
+ 
+ #define MULTIOP_TEAMCHOOSER_FORM		102800
+ #define MULTIOP_TEAMCHOOSER				102810
+@@ -277,10 +285,18 @@ void multiClearHostRequestMoveToPlayer(uint32_t playerIdx);
+ #define MULTIOP_READY_START         (MULTIOP_READY_FORM_ID + MAX_CONNECTED_PLAYERS + 1)
+ #define	MULTIOP_READY_END           (MULTIOP_READY_START + MAX_CONNECTED_PLAYERS - 1)
+ #define MULTIOP_READY_WIDTH			41
++#if defined(WZ_OS_ANDROID)
++#define MULTIOP_READY_HEIGHT		13
++#else
+ #define MULTIOP_READY_HEIGHT		38
++#endif
+ 
+ #define MULTIOP_PLAYERWIDTH		282
++#if defined(WZ_OS_ANDROID)
++#define	MULTIOP_PLAYERHEIGHT	13
++#else
+ #define	MULTIOP_PLAYERHEIGHT	38
++#endif
+ 
+ #define MULTIOP_OPTIONS			10250
+ #define MULTIOP_OPTIONSX		32
 diff --git a/src/screens/joiningscreen.cpp b/src/screens/joiningscreen.cpp
 index e4b40f83a..87d1828a2 100644
 --- a/src/screens/joiningscreen.cpp
@@ -795,6 +1171,162 @@ index e4b40f83a..87d1828a2 100644
  		break;
  	case ERROR_KICKED:
  		txt = _("You were kicked!");
+diff --git a/src/spectatorwidgets.cpp b/src/spectatorwidgets.cpp
+index 7c346a947..fe5cd53c9 100644
+--- a/src/spectatorwidgets.cpp
++++ b/src/spectatorwidgets.cpp
+@@ -34,6 +34,12 @@
+ #include "intimage.h"
+ #include "intdisplay.h"
+ #include "multiplay.h"
++#include "lib/ivis_opengl/screen.h"
++#if defined(WZ_OS_ANDROID)
++#include "display3d.h" // playerPos
++#include "warcam.h" // camInformOfRotation
++#include "lib/widget/paragraph.h" // WzCachedText
++#endif
+ #include "power.h"
+ #include "multistat.h"
+ #include "notifications.h"
+@@ -80,6 +86,53 @@ private:
+ 
+ static std::shared_ptr<W_SCREEN> statsOverlay = nullptr;
+ static std::shared_ptr<W_BUTTON> specStatsButton = nullptr;
++#if defined(WZ_OS_ANDROID)
++static std::shared_ptr<W_BUTTON> specNorthButton = nullptr;
++
++static void alignViewToNorth()
++{
++	playerPos.r.y = 0;
++	playerPos.r.z = 0;
++	Vector3i rotation(playerPos.r.x, playerPos.r.y, playerPos.r.z);
++	camInformOfRotation(&rotation);
++}
++
++static void displaySpecNorthButton(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
++{
++	const int x0 = xOffset + psWidget->x();
++	const int y0 = yOffset + psWidget->y();
++	const int w = psWidget->width();
++	const int h = psWidget->height();
++	const bool isDown = (psWidget->getState() & (WBUT_DOWN | WBUT_LOCK | WBUT_CLICKLOCK)) != 0;
++	const bool isHighlight = (psWidget->getState() & WBUT_HIGHLIGHT) != 0;
++	// Blue hexagon like the stats button
++	iV_DrawImageTint(IntImages, isDown ? IMAGE_RETICULE_BUTDOWN : IMAGE_RETICULE_GREY, x0, y0, pal_RGBA(130, 141, 241, 255), Vector2f(w, h));
++	if (isHighlight)
++	{
++		iV_DrawImageTint(IntImages, IMAGE_RETICULE_HILIGHT, x0 - 1, y0 - 1, WZCOL_WHITE, Vector2f(w + 2, h + 2));
++	}
++	// An "N" above an upward arrow, both centred inside the hexagon
++	const PIELIGHT glyph = WZCOL_TEXT_BRIGHT;
++	const int cx = x0 + w / 2;
++	static WzCachedText wzNorthText(_("N"), font_regular_bold);
++	const int textY = y0 + 5;
++	wzNorthText->render(x0 + (w - wzNorthText->width()) / 2, textY, glyph);
++	const int tipY = textY + wzNorthText->lineSize() + 3;
++	const int headBottom = tipY + 11;
++	const int botY = y0 + h - 8;
++	std::vector<glm::ivec4> lines;
++	for (int dx = -1; dx <= 1; ++dx)
++	{
++		lines.push_back({cx + dx, tipY, cx + dx, botY}); // shaft, 3 px wide
++	}
++	for (int d = 0; d <= 1; ++d)
++	{
++		lines.push_back({cx, tipY + d, cx - 11, headBottom + d}); // arrow head
++		lines.push_back({cx, tipY + d, cx + 11, headBottom + d});
++	}
++	iV_Lines(lines, glyph);
++}
++#endif
+ static std::shared_ptr<SpectatorStatsView> globalStatsForm = nullptr;
+ 
+ #define SPEC_STATS_BUTTON_X RET_X
+@@ -94,6 +147,29 @@ void intDisplayImageHilightOnceStarted(WIDGET *psWidget, UDWORD xOffset, UDWORD
+ 	intDisplayImageHilight(psWidget, xOffset, yOffset);
+ }
+ 
++#if defined(WZ_OS_ANDROID)
++constexpr int SPEC_STATS_ICON_X = 12; // within the button
++constexpr int SPEC_STATS_ICON_Y = 6;
++constexpr int SPEC_STATS_ICON_SCALE = 2;
++
++static void displayLargeSpecStatsButton(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
++{
++	if (bDisplayMultiJoiningStatus)
++	{
++		return;
++	}
++	const int x0 = xOffset + psWidget->x();
++	const int y0 = yOffset + psWidget->y();
++	const bool highlight = (psWidget->getState() & WBUT_HIGHLIGHT) != 0;
++	// Blue hexagon background; the stats icon's own background matches this blue
++	iV_DrawImageTint(IntImages, IMAGE_RETICULE_GREY, x0, y0, pal_RGBA(130, 141, 241, 255), Vector2f(psWidget->width(), psWidget->height()));
++	// 1.5x, not 2x: the icon must sit inside the hexagon
++	const Vector2f size(iV_GetImageWidth(IntImages, IMAGE_SPECSTATS_UP) * SPEC_STATS_ICON_SCALE * 3 / 4, iV_GetImageHeight(IntImages, IMAGE_SPECSTATS_UP) * SPEC_STATS_ICON_SCALE * 3 / 4);
++	iV_DrawImageTint(IntImages, (highlight) ? IMAGE_SPECSTATS_DOWN : IMAGE_SPECSTATS_UP,
++		x0 + (psWidget->width() - static_cast<int>(size.x)) / 2, y0 + (psWidget->height() - static_cast<int>(size.y)) / 2, WZCOL_WHITE, size);
++}
++#endif
++
+ bool specLayerInit(bool showButton /*= true*/)
+ {
+ 	if (selectedPlayer < NetPlay.players.size() && NetPlay.players[selectedPlayer].isSpectator
+@@ -106,6 +182,24 @@ bool specLayerInit(bool showButton /*= true*/)
+ 		}
+ 		widgRegisterOverlayScreen(statsOverlay, std::numeric_limits<uint16_t>::max() - 3);
+ 
++#if defined(WZ_OS_ANDROID)
++		// Add the align-to-north button: middle of the bottom-centre row [stats][north][options]
++		if (showButton && !specNorthButton)
++		{
++			specNorthButton = std::make_shared<W_BUTTON>();
++			specNorthButton->setTip(_("Align to North"));
++			specNorthButton->displayFunction = displaySpecNorthButton;
++			specNorthButton->addOnClickHandler([](W_BUTTON& button){
++				widgScheduleTask([](){
++					alignViewToNorth();
++				});
++			});
++			// Second of the centred bottom row [stats][north][options][intel]
++			const int northX = ANDROID_HEX_ROW_X0(screenWidth) + (ANDROID_HEX_W + ANDROID_HEX_GAP);
++			specNorthButton->setGeometry(northX, ANDROID_HEX_ROW_Y0(screenHeight), ANDROID_HEX_W, ANDROID_HEX_H);
++			statsOverlay->psForm->attach(specNorthButton);
++		}
++#endif
+ 		// Add the spec stats button
+ 		if (showButton && !specStatsButton)
+ 		{
+@@ -132,7 +226,19 @@ bool specLayerInit(bool showButton /*= true*/)
+ 				}
+ 				return true; // revert back to default hit-testing behavior
+ 			});
++#if defined(WZ_OS_ANDROID)
++			specStatsButton->displayFunction = displayLargeSpecStatsButton;
++			width = ANDROID_HEX_W;
++			height = ANDROID_HEX_H;
++			// The overlay form never lays its children out, so anchor to the screen directly.
++			// Leftmost of the centred bottom row [stats][north][options][intel].
++			// Not the very bottom edge: touchcontrols.cpp parks the mouse at 0, 0, where it must not bring up the tooltip.
++			x = ANDROID_HEX_ROW_X0(screenWidth);
++			y = ANDROID_HEX_ROW_Y0(screenHeight);
++			specStatsButton->setGeometry(x, y, width, height);
++#else
+ 			specStatsButton->setGeometry(x, y, width, height);
++#endif
+ 			statsOverlay->psForm->attach(specStatsButton);
+ 		}
+ 
+@@ -178,6 +284,9 @@ bool specStatsViewShutdown()
+ 	}
+ 	specStatsViewClose();
+ 	specStatsButton = nullptr; // widget is owned by parent form, so will be detached / destroyed there as long as we don't keep a ref
++#if defined(WZ_OS_ANDROID)
++	specNorthButton = nullptr;
++#endif
+ 	statsOverlay = nullptr;
+ 	return true;
+ }
 diff --git a/src/terrain.cpp b/src/terrain.cpp
 index 37a5f5e15..f6cdda3c3 100644
 --- a/src/terrain.cpp
@@ -811,8 +1343,22 @@ index 37a5f5e15..f6cdda3c3 100644
  	// If <= 8 GiB system RAM, default to medium ("normal")
  	auto systemRAMinMiB = wzGetCurrentSystemRAM();
  	if (systemRAMinMiB <= 8192)
+diff --git a/src/titleui/options/interfaceoptions.cpp b/src/titleui/options/interfaceoptions.cpp
+index 851f73ecc..9c5571466 100644
+--- a/src/titleui/options/interfaceoptions.cpp
++++ b/src/titleui/options/interfaceoptions.cpp
+@@ -178,6 +178,9 @@ std::shared_ptr<OptionsForm> makeInterfaceOptionsForm(bool inGame, const std::fu
+ 					return false;
+ 				}
+ 				war_SetDisplayScale(newValue);
++#if defined(WZ_OS_ANDROID)
++				war_setAutoAdjustDisplayScale(false);
++#endif
+ 				widgScheduleTask([weakOptionsForm]() {
+ 					auto strongOptionsForm = weakOptionsForm.lock();
+ 					if (strongOptionsForm)
 diff --git a/src/titleui/widgets/gamebrowserform.cpp b/src/titleui/widgets/gamebrowserform.cpp
-index 73f0c7310..95baeac00 100644
+index 73f0c7310..58887e366 100644
 --- a/src/titleui/widgets/gamebrowserform.cpp
 +++ b/src/titleui/widgets/gamebrowserform.cpp
 @@ -871,11 +871,13 @@ std::shared_ptr<PopoverMenuWidget> ConnectToForm::buildJoinOptionsMenu()
@@ -843,7 +1389,19 @@ index 73f0c7310..95baeac00 100644
  
  		addClickableJoinMenuItem(popoverMenu, _("Join as Spectator"), [weakSelf, lastIPServerName](WIDGET_KEY) {
  			auto strongSelf = weakSelf.lock();
-@@ -1576,10 +1580,26 @@ void LobbyBrowser::populateTableFromGameList(bool force)
+@@ -1328,7 +1332,11 @@ private:
+ 
+ 	std::vector<netlobby::GameListing> currentResults;
+ 	bool filterIncompatible = true;
++#if defined(WZ_OS_ANDROID)
++	bool filterEmpty = true;
++#else
+ 	bool filterEmpty = false;
++#endif
+ 	bool filterModded = false;
+ 	bool filterIPv6Only = false;
+ 
+@@ -1576,10 +1584,26 @@ void LobbyBrowser::populateTableFromGameList(bool force)
  				row->setTip(tooltip.toUtf8());
  			}
  		}
@@ -872,6 +1430,218 @@ index 73f0c7310..95baeac00 100644
  		});
  		table->addRow(row);
  	}
+diff --git a/src/titleui/widgets/lobbyplayerrow.cpp b/src/titleui/widgets/lobbyplayerrow.cpp
+index 4416099bb..9b5fd9411 100644
+--- a/src/titleui/widgets/lobbyplayerrow.cpp
++++ b/src/titleui/widgets/lobbyplayerrow.cpp
+@@ -157,9 +157,13 @@ static void displayColour(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
+ 	{
+ 		int player = getPlayerColour(j);
+ 		STATIC_ASSERT(MAX_PLAYERS <= 16);
++#if defined(WZ_OS_ANDROID)
++		iV_DrawImageFileAnisotropicTint(FrontImages, IMAGE_PLAYERN, x + 3, y, Vector2f(13, 13), pal_GetTeamColour(player));
++#else
+ 		iV_DrawImageTc(FrontImages, IMAGE_PLAYERN, IMAGE_PLAYERN_TC, x + 3, y + 9, pal_GetTeamColour(player));
+ 		FactionID faction = NetPlay.players[j].faction;
+ 		iV_DrawImageFileAnisotropic(FrontImages, factionIcon(faction), x, y, Vector2f(11, 9));
++#endif
+ 	}
+ }
+ 
+@@ -249,6 +253,57 @@ void displayPlayer(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
+ 	unsigned downloadProgress = NETgetDownloadProgress(j);
+ 
+ 	drawBoxForPlayerInfoSegment(j, x, y, psWidget->width(), psWidget->height());
++#if defined(WZ_OS_ANDROID)
++	// Compact row: one line with the name, or the state of an empty slot
++	const int textX = 4;
++	std::string text;
++	PIELIGHT textColour = WZCOL_FORM_TEXT;
++	if (downloadProgress != 100)
++	{
++		char progressString[MAX_STR_LENGTH];
++		ssprintf(progressString, j != selectedPlayer ? _("Sending Map: %u%% ") : _("Map: %u%% downloaded"), downloadProgress);
++		text = progressString;
++	}
++	else if (ingame.localOptionsReceived && NetPlay.players[j].allocated)
++	{
++		text = getPlayerName(j);
++		if (game.blindMode != BLIND_MODE::NONE && j == selectedPlayer && j > MAX_PLAYER_SLOTS)
++		{
++			text = NetPlay.players[j].name;
++		}
++		textColour = (j == selectedPlayer) ? WZCOL_TEXT_BRIGHT
++			: (ingame.PingTimes[j] >= PING_LIMIT) ? WZCOL_FORM_PLAYER_NOPING : WZCOL_FORM_PLAYER_UNKNOWN;
++	}
++	else if (NetPlay.players[j].ai == AI_OPEN)
++	{
++		text = NetPlay.players[j].isSpectator ? _("Spectator") : _("Open");
++	}
++	else if (NetPlay.players[j].ai == AI_CLOSED)
++	{
++		text = _("Closed");
++	}
++	else
++	{
++		text = getPlayerName(j);
++	}
++	if (cache.fullMainText != text)
++	{
++		std::string shown = text;
++		const int maxWidth = psWidget->width() - textX;
++		if ((int)iV_GetTextWidth(shown.c_str(), font_small) > maxWidth)
++		{
++			while (!shown.empty() && (int)iV_GetTextWidth((shown + "...").c_str(), font_small) > maxWidth)
++			{
++				shown.resize(shown.size() - 1);
++			}
++			shown += "...";
++		}
++		cache.wzMainText.setText(WzString::fromUtf8(shown), font_small);
++		cache.fullMainText = text;
++	}
++	cache.wzMainText.render(x + textX, y + (psWidget->height() - cache.wzMainText.lineSize()) / 2 - cache.wzMainText.aboveBase(), textColour);
++	return;
++#endif
+ 	if (downloadProgress != 100)
+ 	{
+ 		char progressString[MAX_STR_LENGTH];
+@@ -519,6 +574,7 @@ std::shared_ptr<WzPlayerRow> WzPlayerRow::make(uint32_t playerIdx, const std::sh
+ 
+ 	std::weak_ptr<WzMultiplayerOptionsTitleUI> titleUI(parent);
+ 
++#if !defined(WZ_OS_ANDROID)
+ 	// add team button (also displays the spectator "eye" for spectators)
+ 	widget->teamButton = std::make_shared<W_BUTTON>();
+ 	widget->teamButton->setGeometry(0, 0, MULTIOP_TEAMSWIDTH, MULTIOP_TEAMSHEIGHT);
+@@ -540,9 +596,14 @@ std::shared_ptr<WzPlayerRow> WzPlayerRow::make(uint32_t playerIdx, const std::sh
+ 		}
+ 	});
+ 
++#endif
+ 	// add player colour
+ 	widget->colorButton = std::make_shared<W_BUTTON>();
++#if defined(WZ_OS_ANDROID)
++	widget->colorButton->setGeometry(0, 0, MULTIOP_COLOUR_WIDTH, MULTIOP_PLAYERHEIGHT);
++#else
+ 	widget->colorButton->setGeometry(MULTIOP_TEAMSWIDTH, 0, MULTIOP_COLOUR_WIDTH, MULTIOP_PLAYERHEIGHT);
++#endif
+ 	widget->colorButton->UserData = playerIdx;
+ 	widget->colorButton->displayFunction = displayColour;
+ 	widget->attach(widget->colorButton);
+@@ -578,8 +639,13 @@ std::shared_ptr<WzPlayerRow> WzPlayerRow::make(uint32_t playerIdx, const std::sh
+ 	widget->playerInfo->setCalcLayout([](WIDGET *psWidget) {
+ 		auto psParent = std::dynamic_pointer_cast<WzPlayerRow>(psWidget->parent());
+ 		ASSERT_OR_RETURN(, psParent != nullptr, "Null parent");
++#if defined(WZ_OS_ANDROID)
++		int x0 = MULTIOP_COLOUR_WIDTH;
++		int width = psParent->width() - x0;
++#else
+ 		int x0 = MULTIOP_TEAMSWIDTH + MULTIOP_COLOUR_WIDTH;
+ 		int width = psParent->readyButtonContainer->x() - x0;
++#endif
+ 		psWidget->setGeometry(x0, 0, width, psParent->height());
+ 	});
+ 	widget->playerInfo->addOnClickHandler([playerIdx, titleUI](W_BUTTON& button){
+@@ -675,6 +741,7 @@ void WzPlayerRow::updateState()
+ 	const auto& aidata = getAIData();
+ 	const auto& locked = getLockedOptions();
+ 
++#if !defined(WZ_OS_ANDROID)
+ 	// update team button tooltip
+ 	if (NetPlay.players[playerIdx].isSpectator)
+ 	{
+@@ -693,8 +760,10 @@ void WzPlayerRow::updateState()
+ 		teamButton->setTip(nullptr);
+ 	}
+ 
++#endif
+ 	// hide team button if needed
+ 	bool trueMultiplayerMode = (bMultiPlayer && NetPlay.bComms) || (!NetPlay.isHost && ingame.localJoiningInProgress);
++#if !defined(WZ_OS_ANDROID)
+ 	if (!alliancesSetTeamsBeforeGame(game.alliance) && !NetPlay.players[playerIdx].isSpectator && !trueMultiplayerMode)
+ 	{
+ 		teamButton->hide();
+@@ -704,6 +773,7 @@ void WzPlayerRow::updateState()
+ 		teamButton->show();
+ 	}
+ 
++#endif
+ 	// update color tooltip
+ 	if ((selectedPlayer == playerIdx || NetPlay.isHost) && (!NetPlay.players[playerIdx].isSpectator))
+ 	{
+@@ -780,6 +850,9 @@ static std::shared_ptr<W_FORM> createReadyButtonContainerForm(int x, int y, int
+ 
+ void WzPlayerRow::updateReadyButton()
+ {
++#if defined(WZ_OS_ANDROID)
++	return; // no ready or difficulty button on compact rows
++#endif
+ 	const auto& aidata = getAIData();
+ 	const auto& locked = getLockedOptions();
+ 
+diff --git a/src/titleui/widgets/multilobbyoptions.cpp b/src/titleui/widgets/multilobbyoptions.cpp
+index edf3346ce..6b218b485 100644
+--- a/src/titleui/widgets/multilobbyoptions.cpp
++++ b/src/titleui/widgets/multilobbyoptions.cpp
+@@ -966,6 +966,7 @@ void WzMultiLobbyOptionsImpl::initialize(bool _isChallenge, const std::shared_pt
+ 		optionsList->addItem(wrapItemForList(mapWidget, displayWrappedMainRoomItem));
+ 	}
+ 
++#if !defined(WZ_OS_ANDROID)
+ 	// SECTION: "Match Options"
+ 	auto matchOptionsSection = std::make_shared<LobbyMultiOptionsSectionWidget>();
+ 	auto matchOptionsLabel = makeSectionLabelWidget(_("Match Options"));
+@@ -1126,9 +1127,11 @@ void WzMultiLobbyOptionsImpl::initialize(bool _isChallenge, const std::shared_pt
+ 		optionsList->addItem(wrapItemForList(technologyChoice));
+ 	}
+ 
++#endif
+ 	// Refresh values for match options
+ 	setGameOptionStates();
+ 
++#if !defined(WZ_OS_ANDROID)
+ 	// SECTION: "Limits"
+ 	auto limitsSection = std::make_shared<LobbyMultiOptionsSectionWidget>();
+ 	auto limitsLabel = makeSectionLabelWidget(_("Limits"));
+@@ -1161,6 +1164,7 @@ void WzMultiLobbyOptionsImpl::initialize(bool _isChallenge, const std::shared_pt
+ 	limitIconsWidgetWrapper->show(limitIconsWidget->numButtons() > 0);
+ 	optionsList->addItem(limitIconsWidgetWrapper);
+ 
++#endif
+ 	attach(optionsList);
+ }
+ 
+@@ -1193,6 +1197,7 @@ void WzMultiLobbyOptionsImpl::setGameOptionStates()
+ 		mapNameWidget->setString(formatMapName(game.map));
+ 	}
+ 
++#if !defined(WZ_OS_ANDROID)
+ 	auto setButtonState = [](const std::shared_ptr<LobbyMultiOptionsChoiceWidget>& mbw, int value, int state)
+ 	{
+ 		auto pButton = mbw->getButtonByValue(value);
+@@ -1227,6 +1232,7 @@ void WzMultiLobbyOptionsImpl::setGameOptionStates()
+ 	{
+ 		technologyChoice->choose(game.techLevel);
+ 	}
++#endif
+ }
+ 
+ bool WzMultiLobbyOptionsImpl::getShowTotalOptionVotes() const
+@@ -1247,11 +1253,13 @@ void WzMultiLobbyOptionsImpl::refreshData()
+ 	}
+ 	setShowTotalOptionVotesImpl(getShowTotalOptionVotes());
+ 
++#if !defined(WZ_OS_ANDROID)
+ 	// update limit icons
+ 	limitIconsWidget->clearButtons();
+ 	addLimitIcons(limitIconsWidget);
+ 	limitIconsWidgetWrapper->show(limitIconsWidget->numButtons() > 0);
+ 
++#endif
+ 	optionsList->setLayoutDirty();
+ }
+ 
 diff --git a/src/urlrequest_curl.cpp b/src/urlrequest_curl.cpp
 index 90eb75ea4..8ecdbc404 100644
 --- a/src/urlrequest_curl.cpp
