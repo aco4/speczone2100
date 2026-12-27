@@ -65,8 +65,9 @@ it: Android only accepts updates signed with the same key.
 
 ## Licence
 
-Warzone 2100 is free software under the GNU GPL, version 2 or later, and so is this project. The
-bundled game data comes from the official release; its licences are in the APK under
-`assets/licenses`. If you give the APK to someone else, give them this source as well.
+Warzone 2100 is free software under the GNU GPL, version 2 or later. Speczone 2100 is released
+under the GNU GPL, version 3: see `LICENSE`. The bundled game data comes from the official
+release; its licences are in the APK under `assets/licenses`. If you give the APK to someone
+else, give them this source as well.
 
 Speczone 2100 is an unofficial build. Please don't report its bugs to the Warzone 2100 project.
