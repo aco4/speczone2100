@@ -741,6 +741,107 @@ index 1a2497b52..b78feccce 100644
  		if ((suggestedDisplayScale > currentDisplayScale)
  			&& !hasNotificationsWithTag(DISPLAY_SCALE_PROMPT_INCREASE_TAG, NotificationScope::DISPLAYED_ONLY))
  		{
+diff --git a/src/hci.cpp b/src/hci.cpp
+index 32abd2ca9..97a2d559f 100644
+--- a/src/hci.cpp
++++ b/src/hci.cpp
+@@ -364,6 +364,13 @@ void setReticuleButtonDimensions(W_BUTTON &button, const WzString &filename)
+ 	if (image)
+ 	{
+ 		// set the button width/height based on the "normal" image dimensions (preserving the current x, y)
++#if defined(WZ_OS_ANDROID)
++		if (button.id == IDRET_INTEL_MAP || button.id == IDRET_OPTIONS)
++		{
++			button.setGeometry(button.x(), button.y(), ANDROID_HEX_W, ANDROID_HEX_H);
++		}
++		else
++#endif
+ 		button.setGeometry(button.x(), button.y(), image->Width / 2, image->Height / 2);
+ 
+ 		// add a custom hit-testing function that uses a tighter bounding ellipse
+@@ -2285,8 +2292,14 @@ bool intAddInGameOptionsButton()
+ 			ASSERT_OR_RETURN(, psIngameOptButton != nullptr, "Wrong button type?");
+ 			int w = psWidget->width();
+ 			int h = psWidget->height();
++#if defined(WZ_OS_ANDROID)
++			// Third of the centred bottom row [stats][north][options][intel]
++			int x0 = ANDROID_HEX_ROW_X0(screenWidth) + 2 * (ANDROID_HEX_W + ANDROID_HEX_GAP);
++			int y0 = ANDROID_HEX_ROW_Y0(screenHeight);
++#else
+ 			int x0 = screenWidth - (w + psIngameOptButton->getMarginX());
+ 			int y0 = psIngameOptButton->getMarginTop();
++#endif
+ 			psWidget->setGeometry(x0, y0, w, h);
+ 		}));
+ 		button->addOnClickHandler([](W_BUTTON&) {
+@@ -2319,6 +2332,9 @@ void intHideInGameOptionsButton()
+ 	}
+ }
+ 
++#if defined(WZ_OS_ANDROID)
++static void androidNoDisplay(WIDGET *, UDWORD, UDWORD) {}
++#endif
+ /* Add the reticule widgets to the widget screen */
+ bool intAddReticule()
+ {
+@@ -2333,10 +2349,25 @@ bool intAddReticule()
+ 	parent->attach(retForm);
+ 	retForm->id = IDRET_FORM;
+ 	retForm->setCalcLayout(LAMBDA_CALCLAYOUT_SIMPLE({
++#if defined(WZ_OS_ANDROID)
++		psWidget->setGeometry(ANDROID_HEX_ROW_X0(screenWidth) + 3 * (ANDROID_HEX_W + ANDROID_HEX_GAP), ANDROID_HEX_ROW_Y0(screenHeight), ANDROID_HEX_W, ANDROID_HEX_H);
++#else
+ 		psWidget->setGeometry(RET_X, RET_Y, RET_FORMWIDTH, RET_FORMHEIGHT);
++#endif
+ 	}));
++#if defined(WZ_OS_ANDROID)
++	retForm->displayFunction = androidNoDisplay; // no blue frame behind the intel button
++#endif
+ 	for (int i = 0; i < NUMRETBUTS; i++)
+ 	{
++#if defined(WZ_OS_ANDROID)
++		// Only the intelligence display button stays; the rest of the bottom-left reticule
++		// takes screen space a phone cannot spare.
++		if (ReticuleEnabled[i].id != IDRET_INTEL_MAP)
++		{
++			continue;
++		}
++#endif
+ 		// Set the x,y members of a button widget initialiser
+ 		//
+ 		/* Default button data */
+@@ -2363,6 +2394,12 @@ bool intAddReticule()
+ 		else
+ 		{
+ 			setReticuleButtonDimensions(*retbutstats[i].button, retbutstats[i].filename);
++#if defined(WZ_OS_ANDROID)
++			// The form is the intel button's slot in the bottom-centre row; the button fills it.
++			retbutstats[i].button->setCalcLayout([](WIDGET *psWidget) {
++				psWidget->setGeometry(0, 0, ANDROID_HEX_W, ANDROID_HEX_H);
++			});
++#endif
+ 		}
+ 	}
+ 	ReticuleUp = true;
+diff --git a/src/hci.h b/src/hci.h
+index 5efd233a6..506649839 100644
+--- a/src/hci.h
++++ b/src/hci.h
+@@ -102,6 +102,14 @@ enum  				  // Reticule button indecies.
+ #define RET_Y				(324+E_H)
+ #define RET_FORMWIDTH		132
+ #define RET_FORMHEIGHT		132
++#if defined(WZ_OS_ANDROID)
++// Bottom-centre row of hexagonal buttons: stats, north, options, intel
++#define ANDROID_HEX_W 76
++#define ANDROID_HEX_H 60
++#define ANDROID_HEX_GAP 8
++#define ANDROID_HEX_ROW_X0(screenW) (static_cast<int>(screenW) / 2 - (4 * ANDROID_HEX_W + 3 * ANDROID_HEX_GAP) / 2)
++#define ANDROID_HEX_ROW_Y0(screenH) (static_cast<int>(screenH) - ANDROID_HEX_H - 2)
++#endif
+ 
+ // chat stuff
+ #define CHAT_CONSOLEBOX	0x4A001
 diff --git a/src/ingameop.h b/src/ingameop.h
 index 2af4af066..cae0e06d3 100644
 --- a/src/ingameop.h
@@ -851,7 +952,7 @@ index 46522b86e..5efa798b5 100644
  
  	int exitCode = wzGetQuitExitCode();
 diff --git a/src/multiint.cpp b/src/multiint.cpp
-index bf8e18657..91028f2ab 100644
+index bf8e18657..e50e05662 100644
 --- a/src/multiint.cpp
 +++ b/src/multiint.cpp
 @@ -2053,6 +2053,9 @@ void WzMultiplayerOptionsTitleUI::openTeamChooser(uint32_t player)
@@ -924,7 +1025,62 @@ index bf8e18657..91028f2ab 100644
  }
  
  ChatBoxWidget::~ChatBoxWidget()
-@@ -7040,6 +7058,14 @@ void displayAi(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
+@@ -4396,11 +4414,32 @@ constexpr int MULTIOP_CHATEDITAREA_HEIGHT = MULTIOP_CHATEDITH + (MULTIOP_CHATEDI
+ 
+ void ChatBoxWidget::geometryChanged()
+ {
++#if defined(WZ_OS_ANDROID)
++	// Android: the edit area sits at the top, out of the on-screen keyboard's way
++	constexpr int CHATEDITH = MULTIOP_CHATEDITH + MULTIOP_CHATEDITH / 2; // 1.5x for fingers
++	constexpr int EDITAREA_HEIGHT = CHATEDITH + (MULTIOP_CHATEDITAREA_INSET * 2);
++	auto messagesHeight = height() - EDITAREA_HEIGHT - 1;
++	messages->setGeometry(1, 1 + EDITAREA_HEIGHT, width() - 2, messagesHeight);
++
++	int messageEditAreaY0 = 1 + MULTIOP_CHATEDITAREA_INSET;
++#else
+ 	auto messagesHeight = height() - MULTIOP_CHATEDITAREA_HEIGHT - 1;
+ 	messages->setGeometry(1, 1, width() - 2, messagesHeight);
+ 
+ 	int messageEditAreaY0 = messages->y() + messagesHeight + MULTIOP_CHATEDITAREA_INSET;
++#endif
++
++#if defined(WZ_OS_ANDROID)
++	quickChatButton->setGeometry(MULTIOP_CHATEDITAREA_INSET, messageEditAreaY0, quickChatButton->width(), CHATEDITH);
++	if (optionsButton)
++	{
++		optionsButton->setGeometry(width() - MULTIOP_CHATEDITAREA_INSET - optionsButton->width(), messageEditAreaY0, optionsButton->width(), CHATEDITH);
++	}
++	int buttonsWidth = quickChatButton->width() + ((optionsButton) ? optionsButton->width() : 0);
+ 
++	int chatEditBoxWidth = width() - (MULTIOP_CHATEDITAREA_INSET * 2) - buttonsWidth - (MULTIOP_CHATEDITAREA_INTERNAL_PADDING * 2);
++	editBox->setGeometry(quickChatButton->x() + quickChatButton->width() + MULTIOP_CHATEDITAREA_INTERNAL_PADDING, messageEditAreaY0, chatEditBoxWidth, CHATEDITH);
++#else
+ 	quickChatButton->setGeometry(MULTIOP_CHATEDITAREA_INSET, messageEditAreaY0, quickChatButton->width(), MULTIOP_CHATEDITH);
+ 	if (optionsButton)
+ 	{
+@@ -4410,6 +4449,7 @@ void ChatBoxWidget::geometryChanged()
+ 
+ 	int chatEditBoxWidth = width() - (MULTIOP_CHATEDITAREA_INSET * 2) - buttonsWidth - (MULTIOP_CHATEDITAREA_INTERNAL_PADDING * 2);
+ 	editBox->setGeometry(quickChatButton->x() + quickChatButton->width() + MULTIOP_CHATEDITAREA_INTERNAL_PADDING, messageEditAreaY0, chatEditBoxWidth, MULTIOP_CHATEDITH);
++#endif
+ }
+ 
+ void ChatBoxWidget::display(int xOffset, int yOffset)
+@@ -4427,6 +4467,13 @@ void ChatBoxWidget::display(int xOffset, int yOffset)
+ 	pie_UniTransBoxFill(messageEditAreaX0 + 1, messageEditAreaY0, messageEditAreaX0 + width() - 1, y0 + height() - 1, pal_RGBA(0,0,100,80));
+ 
+ 	iV_Line(messageEditAreaX0 + 1, messageEditAreaY0, messageEditAreaX0 + width() - 1, messageEditAreaY0, WZCOL_FORM_DARK);
++#if defined(WZ_OS_ANDROID)
++	// Android: the edit area is at the top, so fill and line there instead
++	constexpr int DISPLAY_CHATEDITH = MULTIOP_CHATEDITH + MULTIOP_CHATEDITH / 2;
++	int editAreaFillY1 = y0 + 1 + DISPLAY_CHATEDITH + (MULTIOP_CHATEDITAREA_INSET * 2);
++	pie_UniTransBoxFill(x0 + 1, y0 + 1, x0 + width() - 1, editAreaFillY1, pal_RGBA(0,0,100,80));
++	iV_Line(x0 + 1, editAreaFillY1, x0 + width() - 1, editAreaFillY1, WZCOL_FORM_DARK);
++#endif
+ }
+ 
+ void ChatBoxWidget::initializeMessages(bool preserveOldChat)
+@@ -7040,6 +7087,14 @@ void displayAi(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
  			break;
  		}
  	}
@@ -939,7 +1095,7 @@ index bf8e18657..91028f2ab 100644
  	cache.wzText.setText(displayText, font_regular);
  	cache.wzText.render(x + 10, y + 22, textColor);
  }
-@@ -7068,6 +7094,12 @@ static void displayDifficulty(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
+@@ -7068,6 +7123,12 @@ static void displayDifficulty(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
  
  	ASSERT_OR_RETURN(, j < difficultyList.size(), "Bad difficulty found: %d", j);
  	drawBlueBox(x, y, psWidget->width(), psWidget->height());
@@ -1016,18 +1172,77 @@ index e4b40f83a..87d1828a2 100644
  	case ERROR_KICKED:
  		txt = _("You were kicked!");
 diff --git a/src/spectatorwidgets.cpp b/src/spectatorwidgets.cpp
-index 7c346a947..fdceef780 100644
+index 7c346a947..fe5cd53c9 100644
 --- a/src/spectatorwidgets.cpp
 +++ b/src/spectatorwidgets.cpp
-@@ -34,6 +34,7 @@
+@@ -34,6 +34,12 @@
  #include "intimage.h"
  #include "intdisplay.h"
  #include "multiplay.h"
 +#include "lib/ivis_opengl/screen.h"
++#if defined(WZ_OS_ANDROID)
++#include "display3d.h" // playerPos
++#include "warcam.h" // camInformOfRotation
++#include "lib/widget/paragraph.h" // WzCachedText
++#endif
  #include "power.h"
  #include "multistat.h"
  #include "notifications.h"
-@@ -94,6 +95,24 @@ void intDisplayImageHilightOnceStarted(WIDGET *psWidget, UDWORD xOffset, UDWORD
+@@ -80,6 +86,53 @@ private:
+ 
+ static std::shared_ptr<W_SCREEN> statsOverlay = nullptr;
+ static std::shared_ptr<W_BUTTON> specStatsButton = nullptr;
++#if defined(WZ_OS_ANDROID)
++static std::shared_ptr<W_BUTTON> specNorthButton = nullptr;
++
++static void alignViewToNorth()
++{
++	playerPos.r.y = 0;
++	playerPos.r.z = 0;
++	Vector3i rotation(playerPos.r.x, playerPos.r.y, playerPos.r.z);
++	camInformOfRotation(&rotation);
++}
++
++static void displaySpecNorthButton(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
++{
++	const int x0 = xOffset + psWidget->x();
++	const int y0 = yOffset + psWidget->y();
++	const int w = psWidget->width();
++	const int h = psWidget->height();
++	const bool isDown = (psWidget->getState() & (WBUT_DOWN | WBUT_LOCK | WBUT_CLICKLOCK)) != 0;
++	const bool isHighlight = (psWidget->getState() & WBUT_HIGHLIGHT) != 0;
++	// Blue hexagon like the stats button
++	iV_DrawImageTint(IntImages, isDown ? IMAGE_RETICULE_BUTDOWN : IMAGE_RETICULE_GREY, x0, y0, pal_RGBA(130, 141, 241, 255), Vector2f(w, h));
++	if (isHighlight)
++	{
++		iV_DrawImageTint(IntImages, IMAGE_RETICULE_HILIGHT, x0 - 1, y0 - 1, WZCOL_WHITE, Vector2f(w + 2, h + 2));
++	}
++	// An "N" above an upward arrow, both centred inside the hexagon
++	const PIELIGHT glyph = WZCOL_TEXT_BRIGHT;
++	const int cx = x0 + w / 2;
++	static WzCachedText wzNorthText(_("N"), font_regular_bold);
++	const int textY = y0 + 5;
++	wzNorthText->render(x0 + (w - wzNorthText->width()) / 2, textY, glyph);
++	const int tipY = textY + wzNorthText->lineSize() + 3;
++	const int headBottom = tipY + 11;
++	const int botY = y0 + h - 8;
++	std::vector<glm::ivec4> lines;
++	for (int dx = -1; dx <= 1; ++dx)
++	{
++		lines.push_back({cx + dx, tipY, cx + dx, botY}); // shaft, 3 px wide
++	}
++	for (int d = 0; d <= 1; ++d)
++	{
++		lines.push_back({cx, tipY + d, cx - 11, headBottom + d}); // arrow head
++		lines.push_back({cx, tipY + d, cx + 11, headBottom + d});
++	}
++	iV_Lines(lines, glyph);
++}
++#endif
+ static std::shared_ptr<SpectatorStatsView> globalStatsForm = nullptr;
+ 
+ #define SPEC_STATS_BUTTON_X RET_X
+@@ -94,6 +147,29 @@ void intDisplayImageHilightOnceStarted(WIDGET *psWidget, UDWORD xOffset, UDWORD
  	intDisplayImageHilight(psWidget, xOffset, yOffset);
  }
  
@@ -1042,28 +1257,59 @@ index 7c346a947..fdceef780 100644
 +	{
 +		return;
 +	}
++	const int x0 = xOffset + psWidget->x();
++	const int y0 = yOffset + psWidget->y();
 +	const bool highlight = (psWidget->getState() & WBUT_HIGHLIGHT) != 0;
-+	const Vector2f size(iV_GetImageWidth(IntImages, IMAGE_SPECSTATS_UP) * SPEC_STATS_ICON_SCALE, iV_GetImageHeight(IntImages, IMAGE_SPECSTATS_UP) * SPEC_STATS_ICON_SCALE);
++	// Blue hexagon background; the stats icon's own background matches this blue
++	iV_DrawImageTint(IntImages, IMAGE_RETICULE_GREY, x0, y0, pal_RGBA(130, 141, 241, 255), Vector2f(psWidget->width(), psWidget->height()));
++	// 1.5x, not 2x: the icon must sit inside the hexagon
++	const Vector2f size(iV_GetImageWidth(IntImages, IMAGE_SPECSTATS_UP) * SPEC_STATS_ICON_SCALE * 3 / 4, iV_GetImageHeight(IntImages, IMAGE_SPECSTATS_UP) * SPEC_STATS_ICON_SCALE * 3 / 4);
 +	iV_DrawImageTint(IntImages, (highlight) ? IMAGE_SPECSTATS_DOWN : IMAGE_SPECSTATS_UP,
-+		xOffset + psWidget->x() + SPEC_STATS_ICON_X, yOffset + psWidget->y() + SPEC_STATS_ICON_Y, WZCOL_WHITE, size);
++		x0 + (psWidget->width() - static_cast<int>(size.x)) / 2, y0 + (psWidget->height() - static_cast<int>(size.y)) / 2, WZCOL_WHITE, size);
 +}
 +#endif
 +
  bool specLayerInit(bool showButton /*= true*/)
  {
  	if (selectedPlayer < NetPlay.players.size() && NetPlay.players[selectedPlayer].isSpectator
-@@ -132,7 +151,18 @@ bool specLayerInit(bool showButton /*= true*/)
+@@ -106,6 +182,24 @@ bool specLayerInit(bool showButton /*= true*/)
+ 		}
+ 		widgRegisterOverlayScreen(statsOverlay, std::numeric_limits<uint16_t>::max() - 3);
+ 
++#if defined(WZ_OS_ANDROID)
++		// Add the align-to-north button: middle of the bottom-centre row [stats][north][options]
++		if (showButton && !specNorthButton)
++		{
++			specNorthButton = std::make_shared<W_BUTTON>();
++			specNorthButton->setTip(_("Align to North"));
++			specNorthButton->displayFunction = displaySpecNorthButton;
++			specNorthButton->addOnClickHandler([](W_BUTTON& button){
++				widgScheduleTask([](){
++					alignViewToNorth();
++				});
++			});
++			// Second of the centred bottom row [stats][north][options][intel]
++			const int northX = ANDROID_HEX_ROW_X0(screenWidth) + (ANDROID_HEX_W + ANDROID_HEX_GAP);
++			specNorthButton->setGeometry(northX, ANDROID_HEX_ROW_Y0(screenHeight), ANDROID_HEX_W, ANDROID_HEX_H);
++			statsOverlay->psForm->attach(specNorthButton);
++		}
++#endif
+ 		// Add the spec stats button
+ 		if (showButton && !specStatsButton)
+ 		{
+@@ -132,7 +226,19 @@ bool specLayerInit(bool showButton /*= true*/)
  				}
  				return true; // revert back to default hit-testing behavior
  			});
 +#if defined(WZ_OS_ANDROID)
 +			specStatsButton->displayFunction = displayLargeSpecStatsButton;
-+			width = width * SPEC_STATS_ICON_SCALE + 2 * SPEC_STATS_ICON_X;
-+			height = height * SPEC_STATS_ICON_SCALE + 2 * SPEC_STATS_ICON_Y;
++			width = ANDROID_HEX_W;
++			height = ANDROID_HEX_H;
 +			// The overlay form never lays its children out, so anchor to the screen directly.
++			// Leftmost of the centred bottom row [stats][north][options][intel].
 +			// Not the very bottom edge: touchcontrols.cpp parks the mouse at 0, 0, where it must not bring up the tooltip.
-+			x = static_cast<int>(screenWidth - width) / 2;
-+			y = static_cast<int>(screenHeight) - height - 2;
++			x = ANDROID_HEX_ROW_X0(screenWidth);
++			y = ANDROID_HEX_ROW_Y0(screenHeight);
 +			specStatsButton->setGeometry(x, y, width, height);
 +#else
  			specStatsButton->setGeometry(x, y, width, height);
@@ -1071,6 +1317,16 @@ index 7c346a947..fdceef780 100644
  			statsOverlay->psForm->attach(specStatsButton);
  		}
  
+@@ -178,6 +284,9 @@ bool specStatsViewShutdown()
+ 	}
+ 	specStatsViewClose();
+ 	specStatsButton = nullptr; // widget is owned by parent form, so will be detached / destroyed there as long as we don't keep a ref
++#if defined(WZ_OS_ANDROID)
++	specNorthButton = nullptr;
++#endif
+ 	statsOverlay = nullptr;
+ 	return true;
+ }
 diff --git a/src/terrain.cpp b/src/terrain.cpp
 index 37a5f5e15..f6cdda3c3 100644
 --- a/src/terrain.cpp

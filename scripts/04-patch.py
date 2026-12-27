@@ -748,10 +748,15 @@ static void displayLargeSpecStatsButton(WIDGET *psWidget, UDWORD xOffset, UDWORD
 	{
 		return;
 	}
+	const int x0 = xOffset + psWidget->x();
+	const int y0 = yOffset + psWidget->y();
 	const bool highlight = (psWidget->getState() & WBUT_HIGHLIGHT) != 0;
-	const Vector2f size(iV_GetImageWidth(IntImages, IMAGE_SPECSTATS_UP) * SPEC_STATS_ICON_SCALE, iV_GetImageHeight(IntImages, IMAGE_SPECSTATS_UP) * SPEC_STATS_ICON_SCALE);
+	// Blue hexagon background; the stats icon's own background matches this blue
+	iV_DrawImageTint(IntImages, IMAGE_RETICULE_GREY, x0, y0, pal_RGBA(130, 141, 241, 255), Vector2f(psWidget->width(), psWidget->height()));
+	// 1.5x, not 2x: the icon must sit inside the hexagon
+	const Vector2f size(iV_GetImageWidth(IntImages, IMAGE_SPECSTATS_UP) * SPEC_STATS_ICON_SCALE * 3 / 4, iV_GetImageHeight(IntImages, IMAGE_SPECSTATS_UP) * SPEC_STATS_ICON_SCALE * 3 / 4);
 	iV_DrawImageTint(IntImages, (highlight) ? IMAGE_SPECSTATS_DOWN : IMAGE_SPECSTATS_UP,
-		xOffset + psWidget->x() + SPEC_STATS_ICON_X, yOffset + psWidget->y() + SPEC_STATS_ICON_Y, WZCOL_WHITE, size);
+		x0 + (psWidget->width() - static_cast<int>(size.x)) / 2, y0 + (psWidget->height() - static_cast<int>(size.y)) / 2, WZCOL_WHITE, size);
 }
 #endif
 
@@ -904,7 +909,141 @@ desktop_only(O, '\t// SECTION: "Limits"\n', '\tattach(optionsList);\n}\n\nvoid W
 desktop_only(O, '\tauto setButtonState = [](', '}\n\nbool WzMultiLobbyOptionsImpl::getShowTotalOptionVotes')
 desktop_only(O, '\t// update limit icons\n', '\toptionsList->setLayoutDirty();\n}')
 
-# The lobby list hides empty games until the user turns it off: a game with nobody in it
+# ---------------------------------------------------------------- bottom-centre hexagon row on Android
+# One row of four same-sized hexagonal buttons at the bottom centre: player stats, align to
+# north, in-game options and the intelligence display (F5). Everything else that used to sit
+# around the bottom-left reticule stays off the phone screen.
+edit('src/hci.h', '#define RET_FORMHEIGHT\t\t132\n', '''#define RET_FORMHEIGHT\t\t132
+#if defined(WZ_OS_ANDROID)
+// Bottom-centre row of hexagonal buttons: stats, north, options, intel
+#define ANDROID_HEX_W 76
+#define ANDROID_HEX_H 60
+#define ANDROID_HEX_GAP 8
+#define ANDROID_HEX_ROW_X0(screenW) (static_cast<int>(screenW) / 2 - (4 * ANDROID_HEX_W + 3 * ANDROID_HEX_GAP) / 2)
+#define ANDROID_HEX_ROW_Y0(screenH) (static_cast<int>(screenH) - ANDROID_HEX_H - 2)
+#endif
+''')
+H = 'src/hci.cpp'
+# The intel and options buttons join the bottom-centre row at full hexagon size; the rest of
+# the reticule stays at the standard size (and is removed in intAddReticule on Android).
+edit(H, '''		button.setGeometry(button.x(), button.y(), image->Width / 2, image->Height / 2);
+''', '''#if defined(WZ_OS_ANDROID)
+		if (button.id == IDRET_INTEL_MAP || button.id == IDRET_OPTIONS)
+		{
+			button.setGeometry(button.x(), button.y(), ANDROID_HEX_W, ANDROID_HEX_H);
+		}
+		else
+#endif
+		button.setGeometry(button.x(), button.y(), image->Width / 2, image->Height / 2);
+''')
+
+# ---------------------------------------------------------------- align-to-north button in spectate
+# Two-finger twisting is how the view rotates on a touchscreen, and it fires without intent.
+# A button that snaps the view back to north belongs between the stats and options buttons.
+after(T, '#include "multiplay.h"\n', '#if defined(WZ_OS_ANDROID)\n#include "display3d.h" // playerPos\n#include "warcam.h" // camInformOfRotation\n#include "lib/widget/paragraph.h" // WzCachedText\n#endif\n')
+edit(T, '''static std::shared_ptr<W_SCREEN> statsOverlay = nullptr;
+static std::shared_ptr<W_BUTTON> specStatsButton = nullptr;
+''', '''static std::shared_ptr<W_SCREEN> statsOverlay = nullptr;
+static std::shared_ptr<W_BUTTON> specStatsButton = nullptr;
+#if defined(WZ_OS_ANDROID)
+static std::shared_ptr<W_BUTTON> specNorthButton = nullptr;
+
+static void alignViewToNorth()
+{
+	playerPos.r.y = 0;
+	playerPos.r.z = 0;
+	Vector3i rotation(playerPos.r.x, playerPos.r.y, playerPos.r.z);
+	camInformOfRotation(&rotation);
+}
+
+static void displaySpecNorthButton(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
+{
+	const int x0 = xOffset + psWidget->x();
+	const int y0 = yOffset + psWidget->y();
+	const int w = psWidget->width();
+	const int h = psWidget->height();
+	const bool isDown = (psWidget->getState() & (WBUT_DOWN | WBUT_LOCK | WBUT_CLICKLOCK)) != 0;
+	const bool isHighlight = (psWidget->getState() & WBUT_HIGHLIGHT) != 0;
+	// Blue hexagon like the stats button
+	iV_DrawImageTint(IntImages, isDown ? IMAGE_RETICULE_BUTDOWN : IMAGE_RETICULE_GREY, x0, y0, pal_RGBA(130, 141, 241, 255), Vector2f(w, h));
+	if (isHighlight)
+	{
+		iV_DrawImageTint(IntImages, IMAGE_RETICULE_HILIGHT, x0 - 1, y0 - 1, WZCOL_WHITE, Vector2f(w + 2, h + 2));
+	}
+	// An "N" above an upward arrow, both centred inside the hexagon
+	const PIELIGHT glyph = WZCOL_TEXT_BRIGHT;
+	const int cx = x0 + w / 2;
+	static WzCachedText wzNorthText(_("N"), font_regular_bold);
+	const int textY = y0 + 5;
+	wzNorthText->render(x0 + (w - wzNorthText->width()) / 2, textY, glyph);
+	const int tipY = textY + wzNorthText->lineSize() + 3;
+	const int headBottom = tipY + 11;
+	const int botY = y0 + h - 8;
+	std::vector<glm::ivec4> lines;
+	for (int dx = -1; dx <= 1; ++dx)
+	{
+		lines.push_back({cx + dx, tipY, cx + dx, botY}); // shaft, 3 px wide
+	}
+	for (int d = 0; d <= 1; ++d)
+	{
+		lines.push_back({cx, tipY + d, cx - 11, headBottom + d}); // arrow head
+		lines.push_back({cx, tipY + d, cx + 11, headBottom + d});
+	}
+	iV_Lines(lines, glyph);
+}
+#endif
+''')
+edit(T, '''		// Add the spec stats button
+		if (showButton && !specStatsButton)
+		{
+''', '''#if defined(WZ_OS_ANDROID)
+		// Add the align-to-north button: middle of the bottom-centre row [stats][north][options]
+		if (showButton && !specNorthButton)
+		{
+			specNorthButton = std::make_shared<W_BUTTON>();
+			specNorthButton->setTip(_("Align to North"));
+			specNorthButton->displayFunction = displaySpecNorthButton;
+			specNorthButton->addOnClickHandler([](W_BUTTON& button){
+				widgScheduleTask([](){
+					alignViewToNorth();
+				});
+			});
+			// Second of the centred bottom row [stats][north][options][intel]
+			const int northX = ANDROID_HEX_ROW_X0(screenWidth) + (ANDROID_HEX_W + ANDROID_HEX_GAP);
+			specNorthButton->setGeometry(northX, ANDROID_HEX_ROW_Y0(screenHeight), ANDROID_HEX_W, ANDROID_HEX_H);
+			statsOverlay->psForm->attach(specNorthButton);
+		}
+#endif
+		// Add the spec stats button
+		if (showButton && !specStatsButton)
+		{
+''')
+edit(T, '''bool specStatsViewShutdown()
+{
+	if (statsOverlay)
+	{
+		widgRemoveOverlayScreen(statsOverlay);
+	}
+	specStatsViewClose();
+	specStatsButton = nullptr; // widget is owned by parent form, so will be detached / destroyed there as long as we don't keep a ref
+	statsOverlay = nullptr;
+	return true;
+}
+''', '''bool specStatsViewShutdown()
+{
+	if (statsOverlay)
+	{
+		widgRemoveOverlayScreen(statsOverlay);
+	}
+	specStatsViewClose();
+	specStatsButton = nullptr; // widget is owned by parent form, so will be detached / destroyed there as long as we don't keep a ref
+#if defined(WZ_OS_ANDROID)
+	specNorthButton = nullptr;
+#endif
+	statsOverlay = nullptr;
+	return true;
+}
+''')
 # cannot be joined, and most of them are leftovers on autohosts.
 edit('src/titleui/widgets/gamebrowserform.cpp', '\tbool filterEmpty = false;\n', '''#if defined(WZ_OS_ANDROID)
 	bool filterEmpty = true;
@@ -924,18 +1063,188 @@ edit(T, '''			specStatsButton->displayFunction = displayLargeSpecStatsButton;
 #endif
 			specStatsButton->setGeometry(x, y, width, height);
 ''', '''			specStatsButton->displayFunction = displayLargeSpecStatsButton;
-			width = width * SPEC_STATS_ICON_SCALE + 2 * SPEC_STATS_ICON_X;
-			height = height * SPEC_STATS_ICON_SCALE + 2 * SPEC_STATS_ICON_Y;
+			width = ANDROID_HEX_W;
+			height = ANDROID_HEX_H;
 			// The overlay form never lays its children out, so anchor to the screen directly.
+			// Leftmost of the centred bottom row [stats][north][options][intel].
 			// Not the very bottom edge: touchcontrols.cpp parks the mouse at 0, 0, where it must not bring up the tooltip.
-			x = static_cast<int>(screenWidth - width) / 2;
-			y = static_cast<int>(screenHeight) - height - 2;
+			x = ANDROID_HEX_ROW_X0(screenWidth);
+			y = ANDROID_HEX_ROW_Y0(screenHeight);
 			specStatsButton->setGeometry(x, y, width, height);
 #else
 			specStatsButton->setGeometry(x, y, width, height);
 #endif
 ''')
 after(T, '#include "multiplay.h"\n', '#include "lib/ivis_opengl/screen.h"\n')
+
+# ---------------------------------------------------------------- in-game options button: bottom centre, 1.5x
+# Curved phone corners make the top-right options button unreachable; park it next to the
+# player stats button at the bottom centre instead, 1.5 times the size.
+H = 'src/hci.cpp'
+# 1.5x applies to the in-game options button only. setReticuleButtonDimensions is shared by
+# every reticule button (the bottom-left hexagons), so scaling it there would scale them all.
+edit(H, '''		psWScreen->psForm->attach(button);
+		setReticuleButtonDimensions(*button, "image_ingameoptions_up.png");
+''', '''		psWScreen->psForm->attach(button);
+		setReticuleButtonDimensions(*button, "image_ingameoptions_up.png");
+''')
+edit(H, '''			int w = psWidget->width();
+			int h = psWidget->height();
+			int x0 = screenWidth - (w + psIngameOptButton->getMarginX());
+			int y0 = psIngameOptButton->getMarginTop();
+			psWidget->setGeometry(x0, y0, w, h);
+''', '''			int w = psWidget->width();
+			int h = psWidget->height();
+#if defined(WZ_OS_ANDROID)
+			// Third of the centred bottom row [stats][north][options][intel]
+			int x0 = ANDROID_HEX_ROW_X0(screenWidth) + 2 * (ANDROID_HEX_W + ANDROID_HEX_GAP);
+			int y0 = ANDROID_HEX_ROW_Y0(screenHeight);
+#else
+			int x0 = screenWidth - (w + psIngameOptButton->getMarginX());
+			int y0 = psIngameOptButton->getMarginTop();
+#endif
+			psWidget->setGeometry(x0, y0, w, h);
+''')
+
+# The bottom-left reticule is gone on Android except the intelligence display button, which
+# joins the bottom-centre hexagon row.
+edit(H, '''\tfor (int i = 0; i < NUMRETBUTS; i++)
+\t{
+\t\t// Set the x,y members of a button widget initialiser
+\t\t//
+\t\t/* Default button data */
+\t\tW_BUTINIT sButInit;''', '''\tfor (int i = 0; i < NUMRETBUTS; i++)
+\t{
+#if defined(WZ_OS_ANDROID)
+\t\t// Only the intelligence display button stays; the rest of the bottom-left reticule
+\t\t// takes screen space a phone cannot spare.
+\t\tif (ReticuleEnabled[i].id != IDRET_INTEL_MAP)
+\t\t{
+\t\t\tcontinue;
+\t\t}
+#endif
+\t\t// Set the x,y members of a button widget initialiser
+\t\t//
+\t\t/* Default button data */
+\t\tW_BUTINIT sButInit;''')
+# The reticule form holds the intel button; it must contain the button's rectangle or the
+# parent hit-test rejects the click before the button is ever tested. On Android the form
+# becomes exactly the intel button's slot in the bottom-centre row, and its window frame is
+# not drawn: the form would paint a blue box behind the hexagon.
+before(H, '/* Add the reticule widgets to the widget screen */\n', '''#if defined(WZ_OS_ANDROID)
+static void androidNoDisplay(WIDGET *, UDWORD, UDWORD) {}
+#endif
+''')
+edit(H, '''\tretForm->setCalcLayout(LAMBDA_CALCLAYOUT_SIMPLE({
+\t\tpsWidget->setGeometry(RET_X, RET_Y, RET_FORMWIDTH, RET_FORMHEIGHT);
+\t}));
+''', '''\tretForm->setCalcLayout(LAMBDA_CALCLAYOUT_SIMPLE({
+#if defined(WZ_OS_ANDROID)
+\t\tpsWidget->setGeometry(ANDROID_HEX_ROW_X0(screenWidth) + 3 * (ANDROID_HEX_W + ANDROID_HEX_GAP), ANDROID_HEX_ROW_Y0(screenHeight), ANDROID_HEX_W, ANDROID_HEX_H);
+#else
+\t\tpsWidget->setGeometry(RET_X, RET_Y, RET_FORMWIDTH, RET_FORMHEIGHT);
+#endif
+\t}));
+#if defined(WZ_OS_ANDROID)
+\tretForm->displayFunction = androidNoDisplay; // no blue frame behind the intel button
+#endif
+''')
+edit(H, '''\t\telse
+\t\t{
+\t\t\tsetReticuleButtonDimensions(*retbutstats[i].button, retbutstats[i].filename);
+\t\t}
+\t}
+\tReticuleUp = true;''', '''\t\telse
+\t\t{
+\t\t\tsetReticuleButtonDimensions(*retbutstats[i].button, retbutstats[i].filename);
+#if defined(WZ_OS_ANDROID)
+\t\t\t// The form is the intel button's slot in the bottom-centre row; the button fills it.
+\t\t\tretbutstats[i].button->setCalcLayout([](WIDGET *psWidget) {
+\t\t\t\tpsWidget->setGeometry(0, 0, ANDROID_HEX_W, ANDROID_HEX_H);
+\t\t\t});
+#endif
+\t\t}
+\t}
+\tReticuleUp = true;''')
+
+# ---------------------------------------------------------------- chat input bar: top of the box, 1.5x tall
+# The on-screen keyboard covers the bottom of the screen, where the input bar used to be.
+W = 'src/multiint.cpp'
+edit(W, '''	auto messagesHeight = height() - MULTIOP_CHATEDITAREA_HEIGHT - 1;
+	messages->setGeometry(1, 1, width() - 2, messagesHeight);
+
+	int messageEditAreaY0 = messages->y() + messagesHeight + MULTIOP_CHATEDITAREA_INSET;
+''', '''#if defined(WZ_OS_ANDROID)
+	// Android: the edit area sits at the top, out of the on-screen keyboard's way
+	constexpr int CHATEDITH = MULTIOP_CHATEDITH + MULTIOP_CHATEDITH / 2; // 1.5x for fingers
+	constexpr int EDITAREA_HEIGHT = CHATEDITH + (MULTIOP_CHATEDITAREA_INSET * 2);
+	auto messagesHeight = height() - EDITAREA_HEIGHT - 1;
+	messages->setGeometry(1, 1 + EDITAREA_HEIGHT, width() - 2, messagesHeight);
+
+	int messageEditAreaY0 = 1 + MULTIOP_CHATEDITAREA_INSET;
+#else
+	auto messagesHeight = height() - MULTIOP_CHATEDITAREA_HEIGHT - 1;
+	messages->setGeometry(1, 1, width() - 2, messagesHeight);
+
+	int messageEditAreaY0 = messages->y() + messagesHeight + MULTIOP_CHATEDITAREA_INSET;
+#endif
+''')
+edit(W, '''	quickChatButton->setGeometry(MULTIOP_CHATEDITAREA_INSET, messageEditAreaY0, quickChatButton->width(), MULTIOP_CHATEDITH);
+	if (optionsButton)
+	{
+		optionsButton->setGeometry(width() - MULTIOP_CHATEDITAREA_INSET - optionsButton->width(), messageEditAreaY0, optionsButton->width(), MULTIOP_CHATEDITH);
+	}
+	int buttonsWidth = quickChatButton->width() + ((optionsButton) ? optionsButton->width() : 0);
+
+	int chatEditBoxWidth = width() - (MULTIOP_CHATEDITAREA_INSET * 2) - buttonsWidth - (MULTIOP_CHATEDITAREA_INTERNAL_PADDING * 2);
+	editBox->setGeometry(quickChatButton->x() + quickChatButton->width() + MULTIOP_CHATEDITAREA_INTERNAL_PADDING, messageEditAreaY0, chatEditBoxWidth, MULTIOP_CHATEDITH);
+''', '''#if defined(WZ_OS_ANDROID)
+	quickChatButton->setGeometry(MULTIOP_CHATEDITAREA_INSET, messageEditAreaY0, quickChatButton->width(), CHATEDITH);
+	if (optionsButton)
+	{
+		optionsButton->setGeometry(width() - MULTIOP_CHATEDITAREA_INSET - optionsButton->width(), messageEditAreaY0, optionsButton->width(), CHATEDITH);
+	}
+	int buttonsWidth = quickChatButton->width() + ((optionsButton) ? optionsButton->width() : 0);
+
+	int chatEditBoxWidth = width() - (MULTIOP_CHATEDITAREA_INSET * 2) - buttonsWidth - (MULTIOP_CHATEDITAREA_INTERNAL_PADDING * 2);
+	editBox->setGeometry(quickChatButton->x() + quickChatButton->width() + MULTIOP_CHATEDITAREA_INTERNAL_PADDING, messageEditAreaY0, chatEditBoxWidth, CHATEDITH);
+#else
+	quickChatButton->setGeometry(MULTIOP_CHATEDITAREA_INSET, messageEditAreaY0, quickChatButton->width(), MULTIOP_CHATEDITH);
+	if (optionsButton)
+	{
+		optionsButton->setGeometry(width() - MULTIOP_CHATEDITAREA_INSET - optionsButton->width(), messageEditAreaY0, optionsButton->width(), MULTIOP_CHATEDITH);
+	}
+	int buttonsWidth = quickChatButton->width() + ((optionsButton) ? optionsButton->width() : 0);
+
+	int chatEditBoxWidth = width() - (MULTIOP_CHATEDITAREA_INSET * 2) - buttonsWidth - (MULTIOP_CHATEDITAREA_INTERNAL_PADDING * 2);
+	editBox->setGeometry(quickChatButton->x() + quickChatButton->width() + MULTIOP_CHATEDITAREA_INTERNAL_PADDING, messageEditAreaY0, chatEditBoxWidth, MULTIOP_CHATEDITH);
+#endif
+''')
+# The dividing line and background fill belong under the edit area wherever it is
+edit(W, '''	// draws the line at the bottom of the multiplayer join dialog separating the chat
+	// box from the input area
+	int messageEditAreaY0 = y0 + messages->y() + messages->height();
+	int messageEditAreaX0 = x0;
+
+	pie_UniTransBoxFill(messageEditAreaX0 + 1, messageEditAreaY0, messageEditAreaX0 + width() - 1, y0 + height() - 1, pal_RGBA(0,0,100,80));
+
+	iV_Line(messageEditAreaX0 + 1, messageEditAreaY0, messageEditAreaX0 + width() - 1, messageEditAreaY0, WZCOL_FORM_DARK);
+''', '''	// draws the line at the bottom of the multiplayer join dialog separating the chat
+	// box from the input area
+	int messageEditAreaY0 = y0 + messages->y() + messages->height();
+	int messageEditAreaX0 = x0;
+
+	pie_UniTransBoxFill(messageEditAreaX0 + 1, messageEditAreaY0, messageEditAreaX0 + width() - 1, y0 + height() - 1, pal_RGBA(0,0,100,80));
+
+	iV_Line(messageEditAreaX0 + 1, messageEditAreaY0, messageEditAreaX0 + width() - 1, messageEditAreaY0, WZCOL_FORM_DARK);
+#if defined(WZ_OS_ANDROID)
+	// Android: the edit area is at the top, so fill and line there instead
+	constexpr int DISPLAY_CHATEDITH = MULTIOP_CHATEDITH + MULTIOP_CHATEDITH / 2;
+	int editAreaFillY1 = y0 + 1 + DISPLAY_CHATEDITH + (MULTIOP_CHATEDITAREA_INSET * 2);
+	pie_UniTransBoxFill(x0 + 1, y0 + 1, x0 + width() - 1, editAreaFillY1, pal_RGBA(0,0,100,80));
+	iV_Line(x0 + 1, editAreaFillY1, x0 + width() - 1, editAreaFillY1, WZCOL_FORM_DARK);
+#endif
+''')
 
 # ---------------------------------------------------------------- choosers and the spectator slot button
 M = 'src/multiint.cpp'

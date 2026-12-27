@@ -77,13 +77,14 @@ First-time setup is `01-toolchain.sh`, `02-deps.sh`, `03-source.sh`. It is alrea
 
 ## Device testing
 
-Test tablet: Samsung `SM_P610`, Mali-G72, 2000x1200 screenshots. `adb devices` lists it twice
-(IP and mDNS), so always pass `-s`. The wireless port can change;
-`scripts/connect-phone.sh` pairs again.
+Test tablet: Samsung `SM_P610`, Mali-G72, 2000x1200 screenshots. The wireless adb port changes
+per session (`192.168.1.27:40993` has dropped); the mDNS name is stable:
+`adb -s adb-R52NA0Y9NKW-iYxFfo._adb-tls-connect._tcp`. If both fail, run
+`scripts/connect-phone.sh` to pair again.
 
 ```bash
-D=192.168.1.27:40993
-adb -s $D install -r Speczone-2100-4.7.0-spec1.apk
+D=adb-R52NA0Y9NKW-iYxFfo._adb-tls-connect._tcp
+adb -s $D install -r Speczone-2100-4.7.0-spec3.apk
 adb -s $D logcat -c
 adb -s $D shell am start -n app.speczone2100/.SetupActivity
 mkdir -p /tmp/opencode
@@ -105,7 +106,8 @@ For private tests use `bash scripts/test-host.sh start|go|log|stop` (AI match, p
 Git: branch `android-lobby-ui`, based on `origin/main` (`aco4/speczone2100`, 9f98497, spec3).
 `origin` is `aco4/speczone2100`, `fork` is `mcmspd/speczone2100`. PR #7 (Mali shader) is merged
 upstream. Aco4's main already has its own quick chat fix, system-bar handling, new icons and own
-data packaging (`data/`).
+data packaging (`data/`). **PR #10 open at aco4/speczone2100**: compact lobby, hide-empty-games
+default, stats button at bottom centre (commits `e2befaf`, `3d27f38`).
 
 **Uncommitted on this branch:** `scripts/04-patch.py` and `patches/speczone-4.7.0.patch` — the
 compact Android lobby only. The quick chat fix is aco4's implementation now (mine was dropped as
