@@ -50,6 +50,9 @@ scripts/05-engine.sh      # applies 04-patch.py, then compiles libmain.so
 scripts/06-apk.sh         # packages and signs the APK
 ```
 
+GitHub Actions runs the same build on every push to `main`. A release is built from `main` and
+published with `gh workflow run android.yml -f tag=Speczone-2100-4.7.0-spec4`.
+
 `scripts/test-host.sh` opens a private match between AI players on this PC, for testing.
 
 To keep the frame rate up, the battlefield is drawn with 720 lines and scaled to the screen, and

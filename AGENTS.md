@@ -75,6 +75,21 @@ bash scripts/06-apk.sh                   # writes Speczone-2100-4.7.0-spec1.apk
 
 First-time setup is `01-toolchain.sh`, `02-deps.sh`, `03-source.sh`. It is already done here.
 
+## Releases through GitHub Actions
+
+`.github/workflows/android.yml` builds the APK on every push to `main` and uploads it as a
+workflow artifact. Signing uses the same keystore as local builds, stored in repo secrets
+`SPECZONE_KEYSTORE_BASE64` and `SPECZONE_KEYSTORE_PASS`.
+
+When the user says "release <tag>" (tag form `Speczone-2100-<version>-spec<N>`):
+
+1. Merge every branch into `main` and push `main` to `fork`.
+2. Trigger the workflow from `main`:
+   `gh workflow run android.yml --repo mcmspd/speczone2100 --ref main -f tag=<tag>`
+3. The workflow fails unless the build is from `main` and every remote branch is merged into it.
+   It compiles from `main`, moves the tag to that commit, replaces any existing release for the
+   tag, and attaches the APK.
+
 ## Device testing
 
 Test tablet: Samsung `SM_P610`, Mali-G72, 2000x1200 screenshots. The wireless adb port changes

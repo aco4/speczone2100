@@ -1,0 +1,175 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. Speczone-2100-4.7.0-spec4. Leave empty to build only."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      SZ: /home/runner/speczone
+      JOBS: 4
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify source is main and branches are merged
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          git fetch -q origin '+refs/heads/*:refs/remotes/origin/*'
+          main_sha=$(git rev-parse origin/main)
+          head_sha=$(git rev-parse HEAD)
+          if [ "$head_sha" != "$main_sha" ]; then
+            echo "::error::Build must run from main (HEAD $head_sha, main $main_sha)"
+            exit 1
+          fi
+          if [ -n "${RELEASE_TAG:-}" ]; then
+            for ref in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin/); do
+              case "$ref" in origin/HEAD|origin/main) continue;; esac
+              if ! git merge-base --is-ancestor "$ref" HEAD; then
+                echo "::error::Branch ${ref#origin/} is not merged into main"
+                exit 1
+              fi
+            done
+          fi
+          echo "Source verified: $head_sha"
+
+      - name: Cache Android toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/speczone/toolchain
+          key: toolchain-${{ runner.os }}-${{ hashFiles('scripts/01-toolchain.sh', 'scripts/env.sh') }}-v1
+
+      - name: Cache cross-compiled dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/speczone/prefix
+            ~/speczone/stamps
+            ~/speczone/deps/sdl3
+            ~/speczone/host
+          key: deps-${{ runner.os }}-${{ hashFiles('scripts/01-toolchain.sh', 'scripts/02-deps.sh', 'scripts/env.sh') }}-v1
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build pkg-config bison flex autoconf automake libtool
+
+      - name: Fetch Android toolchain
+        run: bash scripts/01-toolchain.sh
+
+      - name: Build Android dependencies
+        run: bash scripts/02-deps.sh
+
+      - name: Fetch Warzone 2100 4.7.0 source
+        run: bash scripts/03-source.sh
+
+      - name: Download Warzone 2100 4.7.0 game data
+        run: |
+          set -euo pipefail
+          curl -fL --retry 5 -sS -o "$RUNNER_TEMP/warzone2100.deb" \
+            https://github.com/Warzone2100/warzone2100/releases/download/4.7.0/warzone2100_ubuntu24.04_amd64.deb
+          mkdir -p "$RUNNER_TEMP/warzone2100-deb"
+          dpkg-deb -x "$RUNNER_TEMP/warzone2100.deb" "$RUNNER_TEMP/warzone2100-deb"
+          data_dir="$RUNNER_TEMP/warzone2100-deb/usr/share/warzone2100"
+          doc_dir="$RUNNER_TEMP/warzone2100-deb/usr/share/doc/warzone2100"
+          test -f "$data_dir/base.wz"
+          test -d "$doc_dir"
+          {
+            echo "GAMEDATA=$data_dir"
+            echo "GAMEDOC=$doc_dir"
+          } >> "$GITHUB_ENV"
+
+      - name: Resolve version
+        id: version
+        env:
+          TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "${TAG:-}" ]; then
+            if [[ ! "$TAG" =~ ^Speczone-2100-([0-9]+\.[0-9]+\.[0-9]+)-spec([0-9]+)$ ]]; then
+              echo "::error::Tag must look like Speczone-2100-4.7.0-spec4"
+              exit 1
+            fi
+            base="${BASH_REMATCH[1]}"
+            spec="${BASH_REMATCH[2]}"
+            IFS=. read -r major minor patch <<< "$base"
+            name="$base-spec$spec"
+            code=$(( major * 1000000 + minor * 10000 + patch * 100 + 10#$spec ))
+            echo "Tag: $TAG -> version $name ($code)"
+          else
+            name=4.7.0-spec3
+            code=4070003
+            echo "No release tag: building $name ($code)"
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Write signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.SPECZONE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.SPECZONE_KEYSTORE_PASS }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64" || { echo "::error::SPECZONE_KEYSTORE_BASE64 secret is missing"; exit 1; }
+          test -n "$KEYSTORE_PASS" || { echo "::error::SPECZONE_KEYSTORE_PASS secret is missing"; exit 1; }
+          mkdir -p "$SZ"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$SZ/speczone.keystore"
+          printf '%s' "$KEYSTORE_PASS" > "$SZ/speczone.keystore.pass"
+          chmod 600 "$SZ/speczone.keystore" "$SZ/speczone.keystore.pass"
+
+      - name: Build engine
+        run: bash scripts/05-engine.sh
+
+      - name: Build APK
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: bash scripts/06-apk.sh
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Speczone-2100-${{ steps.version.outputs.name }}
+          path: Speczone-2100-${{ steps.version.outputs.name }}.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.inputs.tag }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          apk="Speczone-2100-${VERSION_NAME}.apk"
+          # Replace any existing release for this tag, including a stray draft.
+          gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id" |
+            while read -r id; do
+              [ -n "$id" ] && gh api -X DELETE "repos/$GH_REPO/releases/$id"
+            done
+          git tag -f "$TAG" HEAD
+          git push --force origin "refs/tags/$TAG"
+          gh release create "$TAG" "$apk" \
+            --title "Speczone 2100 ${VERSION_NAME}" \
+            --generate-notes
