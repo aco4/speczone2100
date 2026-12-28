@@ -50,6 +50,9 @@ scripts/05-engine.sh      # applies 04-patch.py, then compiles libmain.so
 scripts/06-apk.sh         # packages and signs the APK
 ```
 
+GitHub Actions runs the same build on every push to `main`. A release is built from `main` and
+published with `gh workflow run android.yml -f tag=Speczone-2100-4.7.0-spec4`.
+
 `scripts/test-host.sh` opens a private match between AI players on this PC, for testing.
 
 To keep the frame rate up, the battlefield is drawn with 720 lines and scaled to the screen, and
@@ -65,8 +68,9 @@ it: Android only accepts updates signed with the same key.
 
 ## Licence
 
-Warzone 2100 is free software under the GNU GPL, version 2 or later, and so is this project. The
-bundled game data comes from the official release; its licences are in the APK under
-`assets/licenses`. If you give the APK to someone else, give them this source as well.
+Warzone 2100 is free software under the GNU GPL, version 2 or later. Speczone 2100 is released
+under the GNU GPL, version 3: see `LICENSE`. The bundled game data comes from the official
+release; its licences are in the APK under `assets/licenses`. If you give the APK to someone
+else, give them this source as well.
 
 Speczone 2100 is an unofficial build. Please don't report its bugs to the Warzone 2100 project.

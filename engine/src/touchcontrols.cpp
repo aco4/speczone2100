@@ -55,7 +55,7 @@ namespace
 {
 
 constexpr float DRAG_START_DISTANCE = 9.f;      // logical pixels before a touch becomes a drag
-constexpr uint32_t HOLD_FOR_DRAG_MS = 280;      // hold this long, then move: a mouse drag even over lists
+constexpr uint32_t HOLD_FOR_DRAG_MS = 150;      // hold this long, then move: a mouse drag even over lists
 constexpr uint32_t LONG_PRESS_MS = 650;         // held this long without moving: tooltip only, no click
 constexpr float WHEEL_PIXELS_PER_STEP = 20.f;   // ScrollableListWidget moves 20 pixels per wheel step
 constexpr float PERSPECTIVE_NEAR = 330.f;       // matches perspectiveZClose in piematrix.cpp

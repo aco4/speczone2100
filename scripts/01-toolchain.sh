@@ -67,4 +67,4 @@ echo "=== toolchain ready"
 "$TC/jdk/bin/javac" -version
 "$TC/build-tools/aapt2" version
 "$TC/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang" --version | head -1
-du -sh "$TC"/*; df -h /mnt/c | tail -1
+du -sh "$TC"/*; df -h "$SZ" | tail -1

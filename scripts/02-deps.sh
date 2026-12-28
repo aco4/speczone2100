@@ -77,4 +77,4 @@ b_bzip2() { cd "$DEPSRC/bzip2"; for f in blocksort huffman crctable randtable co
 b_zip() { cm zip -DENABLE_COMMONCRYPTO=OFF -DENABLE_GNUTLS=OFF -DENABLE_MBEDTLS=OFF -DENABLE_OPENSSL=OFF -DENABLE_LZMA=OFF -DENABLE_ZSTD=OFF -DENABLE_BZIP2=ON -DBUILD_TOOLS=OFF -DBUILD_REGRESS=OFF -DBUILD_OSSFUZZ=OFF -DBUILD_EXAMPLES=OFF -DBUILD_DOC=OFF; }
 
 for s in protoc physfs png ogg vorbis theora opus sqlite bzip2 zip fribidi freetype harfbuzz sodium openal openssl curl protobuf sdl3; do step $s b_$s; done
-echo "=== dependencies ready"; ls "$PREFIX/lib"; df -h /mnt/c | tail -1
+echo "=== dependencies ready"; ls "$PREFIX/lib"; df -h "$SZ" | tail -1
