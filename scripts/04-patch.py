@@ -958,6 +958,10 @@ static void alignViewToNorth()
 
 static void displaySpecNorthButton(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
 {
+	if (bDisplayMultiJoiningStatus)
+	{
+		return;
+	}
 	const int x0 = xOffset + psWidget->x();
 	const int y0 = yOffset + psWidget->y();
 	const int w = psWidget->width();
@@ -1008,15 +1012,122 @@ edit(T, '''		// Add the spec stats button
 					alignViewToNorth();
 				});
 			});
+			specNorthButton->setCustomHitTest([](const WIDGET *psWidget, int x, int y) -> bool {
+				if (bDisplayMultiJoiningStatus)
+				{
+					// effectively: make this unclickable until the game actually starts
+					return false;
+				}
+				return true; // revert back to default hit-testing behavior
+			});
 			// Second of the centred bottom row [stats][north][options][intel]
-			const int northX = ANDROID_HEX_ROW_X0(screenWidth) + (ANDROID_HEX_W + ANDROID_HEX_GAP);
-			specNorthButton->setGeometry(northX, ANDROID_HEX_ROW_Y0(screenHeight), ANDROID_HEX_W, ANDROID_HEX_H);
-			statsOverlay->psForm->attach(specNorthButton);
+			specNorthButton->setCalcLayout([](WIDGET *psWidget) {
+				psWidget->setGeometry(ANDROID_HEX_ROW_X0(screenWidth) + (ANDROID_HEX_W + ANDROID_HEX_GAP), ANDROID_HEX_ROW_Y0(screenHeight), ANDROID_HEX_W, ANDROID_HEX_H);
+			});
+			psWScreen->psForm->attach(specNorthButton);
 		}
 #endif
 		// Add the spec stats button
 		if (showButton && !specStatsButton)
 		{
+''')
+# Same layer as the options and intelligence buttons, not on the stats overlay
+edit(T, '''			statsOverlay->psForm->attach(specStatsButton);
+''', '''#if defined(WZ_OS_ANDROID)
+			psWScreen->psForm->attach(specStatsButton);
+#else
+			statsOverlay->psForm->attach(specStatsButton);
+#endif
+''')
+edit(T, '''			specStatsButton->addOnClickHandler([](W_BUTTON& button){
+				widgScheduleTask([](){
+					specStatsViewCreate();
+				});
+			});
+''', '''#if defined(WZ_OS_ANDROID)
+			// Keep the button visible. A click opens the stats panel, and a second click closes it.
+			specStatsButton->addOnClickHandler([](W_BUTTON& button){
+				widgScheduleTask([](){
+					specToggleOverlays();
+				});
+			});
+#else
+			specStatsButton->addOnClickHandler([](W_BUTTON& button){
+				widgScheduleTask([](){
+					specStatsViewCreate();
+				});
+			});
+#endif
+''')
+edit(T, '''	// Hide the spec stats button
+	if (specStatsButton)
+	{
+		specStatsButton->hide();
+	}
+''', '''#if !defined(WZ_OS_ANDROID)
+	// Hide the spec stats button
+	if (specStatsButton)
+	{
+		specStatsButton->hide();
+	}
+#endif
+''')
+edit(T, '''public:
+	virtual void display(int xOffset, int yOffset) override;
+	virtual void geometryChanged() override;
+	virtual int32_t idealWidth() override;
+	virtual int32_t idealHeight() override;
+''', '''public:
+	virtual void display(int xOffset, int yOffset) override;
+	virtual void geometryChanged() override;
+	virtual int32_t idealWidth() override;
+	virtual int32_t idealHeight() override;
+#if defined(WZ_OS_ANDROID)
+	virtual std::shared_ptr<WIDGET> findMouseTargetRecursive(W_CONTEXT *psContext, WIDGET_KEY key, bool wasPressed) override;
+#endif
+''')
+edit(T, '''SpectatorStatsView::SpectatorStatsView()
+: W_FORM()
+{ }
+''', '''SpectatorStatsView::SpectatorStatsView()
+: W_FORM()
+{ }
+
+#if defined(WZ_OS_ANDROID)
+std::shared_ptr<WIDGET> SpectatorStatsView::findMouseTargetRecursive(W_CONTEXT *psContext, WIDGET_KEY key, bool wasPressed)
+{
+	if (key == WKEY_PRIMARY && wasPressed && getFormState() != FormState::MINIMIZED)
+	{
+		// Keep the minimize and close buttons clickable.
+		W_CONTEXT shiftedContext(psContext);
+		shiftedContext.mx = psContext->mx - x();
+		shiftedContext.my = psContext->my - y();
+		shiftedContext.xOffset = psContext->xOffset + x();
+		shiftedContext.yOffset = psContext->yOffset + y();
+		for (auto i = children().size(); i--;)
+		{
+			const auto& child = children()[i];
+			if (child->type != WIDG_BUTTON || !child->visible())
+			{
+				continue;
+			}
+			if (!child->geometry().contains(shiftedContext.mx, shiftedContext.my))
+			{
+				continue;
+			}
+			auto target = child->findMouseTargetRecursive(&shiftedContext, key, wasPressed);
+			if (target)
+			{
+				*psContext = shiftedContext;
+				return target;
+			}
+		}
+		// Start dragging from any other point in the panel, including the stats table.
+		return shared_from_this();
+	}
+	return W_FORM::findMouseTargetRecursive(psContext, key, wasPressed);
+}
+#endif
 ''')
 edit(T, '''bool specStatsViewShutdown()
 {
@@ -1063,14 +1174,12 @@ edit(T, '''			specStatsButton->displayFunction = displayLargeSpecStatsButton;
 #endif
 			specStatsButton->setGeometry(x, y, width, height);
 ''', '''			specStatsButton->displayFunction = displayLargeSpecStatsButton;
-			width = ANDROID_HEX_W;
-			height = ANDROID_HEX_H;
-			// The overlay form never lays its children out, so anchor to the screen directly.
 			// Leftmost of the centred bottom row [stats][north][options][intel].
-			// Not the very bottom edge: touchcontrols.cpp parks the mouse at 0, 0, where it must not bring up the tooltip.
-			x = ANDROID_HEX_ROW_X0(screenWidth);
-			y = ANDROID_HEX_ROW_Y0(screenHeight);
-			specStatsButton->setGeometry(x, y, width, height);
+			// Re-run on screen size / display scale changes, like the options and intel buttons.
+			specStatsButton->setCalcLayout([](WIDGET *psWidget) {
+				// Not the very bottom edge: touchcontrols.cpp parks the mouse at 0, 0, where it must not bring up the tooltip.
+				psWidget->setGeometry(ANDROID_HEX_ROW_X0(screenWidth), ANDROID_HEX_ROW_Y0(screenHeight), ANDROID_HEX_W, ANDROID_HEX_H);
+			});
 #else
 			specStatsButton->setGeometry(x, y, width, height);
 #endif
@@ -1166,6 +1275,34 @@ edit(H, '''\t\telse
 \t\t}
 \t}
 \tReticuleUp = true;''')
+
+# The intelligence button toggles the F5 intelligence screen on Android.
+edit(H, '''//sets up the Intelligence Screen as far as the interface is concerned
+void addIntelScreen()
+{
+\tif (intMode == INT_INTELMAP)
+\t{
+\t\t// screen is already up - do nothing
+\t\treturn;
+\t}
+''', '''//sets up the Intelligence Screen as far as the interface is concerned
+void addIntelScreen()
+{
+#if defined(WZ_OS_ANDROID)
+\tif (intMode == INT_INTELMAP)
+\t{
+\t\t// A second press of the intelligence button closes the intelligence screen.
+\t\tintResetScreen(false);
+\t\treturn;
+\t}
+#else
+\tif (intMode == INT_INTELMAP)
+\t{
+\t\t// screen is already up - do nothing
+\t\treturn;
+\t}
+#endif
+''')
 
 # ---------------------------------------------------------------- chat input bar: top of the box, 1.5x tall
 # The on-screen keyboard covers the bottom of the screen, where the input bar used to be.

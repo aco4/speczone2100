@@ -742,7 +742,7 @@ index 1a2497b52..b78feccce 100644
  			&& !hasNotificationsWithTag(DISPLAY_SCALE_PROMPT_INCREASE_TAG, NotificationScope::DISPLAYED_ONLY))
  		{
 diff --git a/src/hci.cpp b/src/hci.cpp
-index 32abd2ca9..97a2d559f 100644
+index 32abd2ca9..3e7d2fd4e 100644
 --- a/src/hci.cpp
 +++ b/src/hci.cpp
 @@ -364,6 +364,13 @@ void setReticuleButtonDimensions(W_BUTTON &button, const WzString &filename)
@@ -823,6 +823,27 @@ index 32abd2ca9..97a2d559f 100644
  		}
  	}
  	ReticuleUp = true;
+@@ -2681,11 +2718,20 @@ static bool intAddCommand()
+ //sets up the Intelligence Screen as far as the interface is concerned
+ void addIntelScreen()
+ {
++#if defined(WZ_OS_ANDROID)
++	if (intMode == INT_INTELMAP)
++	{
++		// A second press of the intelligence button closes the intelligence screen.
++		intResetScreen(false);
++		return;
++	}
++#else
+ 	if (intMode == INT_INTELMAP)
+ 	{
+ 		// screen is already up - do nothing
+ 		return;
+ 	}
++#endif
+ 
+ 	intResetScreen(false);
+ 	intHideGroupSelectionMenu();
 diff --git a/src/hci.h b/src/hci.h
 index 5efd233a6..506649839 100644
 --- a/src/hci.h
@@ -1172,7 +1193,7 @@ index e4b40f83a..87d1828a2 100644
  	case ERROR_KICKED:
  		txt = _("You were kicked!");
 diff --git a/src/spectatorwidgets.cpp b/src/spectatorwidgets.cpp
-index 7c346a947..fe5cd53c9 100644
+index 7c346a947..df55f2d5d 100644
 --- a/src/spectatorwidgets.cpp
 +++ b/src/spectatorwidgets.cpp
 @@ -34,6 +34,12 @@
@@ -1188,7 +1209,17 @@ index 7c346a947..fe5cd53c9 100644
  #include "power.h"
  #include "multistat.h"
  #include "notifications.h"
-@@ -80,6 +86,53 @@ private:
+@@ -66,6 +72,9 @@ public:
+ 	virtual void geometryChanged() override;
+ 	virtual int32_t idealWidth() override;
+ 	virtual int32_t idealHeight() override;
++#if defined(WZ_OS_ANDROID)
++	virtual std::shared_ptr<WIDGET> findMouseTargetRecursive(W_CONTEXT *psContext, WIDGET_KEY key, bool wasPressed) override;
++#endif
+ private:
+ 	std::shared_ptr<TableRow> newPlayerStatsRow(uint32_t playerIdx, int rowHeight = 0);
+ 	void resizeTableColumnWidths();
+@@ -80,6 +89,57 @@ private:
  
  static std::shared_ptr<W_SCREEN> statsOverlay = nullptr;
  static std::shared_ptr<W_BUTTON> specStatsButton = nullptr;
@@ -1205,6 +1236,10 @@ index 7c346a947..fe5cd53c9 100644
 +
 +static void displaySpecNorthButton(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
 +{
++	if (bDisplayMultiJoiningStatus)
++	{
++		return;
++	}
 +	const int x0 = xOffset + psWidget->x();
 +	const int y0 = yOffset + psWidget->y();
 +	const int w = psWidget->width();
@@ -1242,7 +1277,7 @@ index 7c346a947..fe5cd53c9 100644
  static std::shared_ptr<SpectatorStatsView> globalStatsForm = nullptr;
  
  #define SPEC_STATS_BUTTON_X RET_X
-@@ -94,6 +147,29 @@ void intDisplayImageHilightOnceStarted(WIDGET *psWidget, UDWORD xOffset, UDWORD
+@@ -94,6 +154,29 @@ void intDisplayImageHilightOnceStarted(WIDGET *psWidget, UDWORD xOffset, UDWORD
  	intDisplayImageHilight(psWidget, xOffset, yOffset);
  }
  
@@ -1272,7 +1307,7 @@ index 7c346a947..fe5cd53c9 100644
  bool specLayerInit(bool showButton /*= true*/)
  {
  	if (selectedPlayer < NetPlay.players.size() && NetPlay.players[selectedPlayer].isSpectator
-@@ -106,6 +182,24 @@ bool specLayerInit(bool showButton /*= true*/)
+@@ -106,6 +189,33 @@ bool specLayerInit(bool showButton /*= true*/)
  		}
  		widgRegisterOverlayScreen(statsOverlay, std::numeric_limits<uint16_t>::max() - 3);
  
@@ -1288,36 +1323,69 @@ index 7c346a947..fe5cd53c9 100644
 +					alignViewToNorth();
 +				});
 +			});
++			specNorthButton->setCustomHitTest([](const WIDGET *psWidget, int x, int y) -> bool {
++				if (bDisplayMultiJoiningStatus)
++				{
++					// effectively: make this unclickable until the game actually starts
++					return false;
++				}
++				return true; // revert back to default hit-testing behavior
++			});
 +			// Second of the centred bottom row [stats][north][options][intel]
-+			const int northX = ANDROID_HEX_ROW_X0(screenWidth) + (ANDROID_HEX_W + ANDROID_HEX_GAP);
-+			specNorthButton->setGeometry(northX, ANDROID_HEX_ROW_Y0(screenHeight), ANDROID_HEX_W, ANDROID_HEX_H);
-+			statsOverlay->psForm->attach(specNorthButton);
++			specNorthButton->setCalcLayout([](WIDGET *psWidget) {
++				psWidget->setGeometry(ANDROID_HEX_ROW_X0(screenWidth) + (ANDROID_HEX_W + ANDROID_HEX_GAP), ANDROID_HEX_ROW_Y0(screenHeight), ANDROID_HEX_W, ANDROID_HEX_H);
++			});
++			psWScreen->psForm->attach(specNorthButton);
 +		}
 +#endif
  		// Add the spec stats button
  		if (showButton && !specStatsButton)
  		{
-@@ -132,7 +226,19 @@ bool specLayerInit(bool showButton /*= true*/)
+@@ -119,11 +229,20 @@ bool specLayerInit(bool showButton /*= true*/)
+ 			specStatsButton->displayFunction = intDisplayImageHilightOnceStarted;
+ 			specStatsButton->UserData = PACKDWORD_TRI(0, IMAGE_SPECSTATS_DOWN, IMAGE_SPECSTATS_UP);
+ 			specStatsButton->pTip = _("Show Player Stats");
++#if defined(WZ_OS_ANDROID)
++			// Keep the button visible. A click opens the stats panel, and a second click closes it.
++			specStatsButton->addOnClickHandler([](W_BUTTON& button){
++				widgScheduleTask([](){
++					specToggleOverlays();
++				});
++			});
++#else
+ 			specStatsButton->addOnClickHandler([](W_BUTTON& button){
+ 				widgScheduleTask([](){
+ 					specStatsViewCreate();
+ 				});
+ 			});
++#endif
+ 			specStatsButton->setCustomHitTest([](const WIDGET *psWidget, int x, int y) -> bool {
+ 				if (bDisplayMultiJoiningStatus)
+ 				{
+@@ -132,8 +251,22 @@ bool specLayerInit(bool showButton /*= true*/)
  				}
  				return true; // revert back to default hit-testing behavior
  			});
 +#if defined(WZ_OS_ANDROID)
 +			specStatsButton->displayFunction = displayLargeSpecStatsButton;
-+			width = ANDROID_HEX_W;
-+			height = ANDROID_HEX_H;
-+			// The overlay form never lays its children out, so anchor to the screen directly.
 +			// Leftmost of the centred bottom row [stats][north][options][intel].
-+			// Not the very bottom edge: touchcontrols.cpp parks the mouse at 0, 0, where it must not bring up the tooltip.
-+			x = ANDROID_HEX_ROW_X0(screenWidth);
-+			y = ANDROID_HEX_ROW_Y0(screenHeight);
-+			specStatsButton->setGeometry(x, y, width, height);
++			// Re-run on screen size / display scale changes, like the options and intel buttons.
++			specStatsButton->setCalcLayout([](WIDGET *psWidget) {
++				// Not the very bottom edge: touchcontrols.cpp parks the mouse at 0, 0, where it must not bring up the tooltip.
++				psWidget->setGeometry(ANDROID_HEX_ROW_X0(screenWidth), ANDROID_HEX_ROW_Y0(screenHeight), ANDROID_HEX_W, ANDROID_HEX_H);
++			});
 +#else
  			specStatsButton->setGeometry(x, y, width, height);
 +#endif
++#if defined(WZ_OS_ANDROID)
++			psWScreen->psForm->attach(specStatsButton);
++#else
  			statsOverlay->psForm->attach(specStatsButton);
++#endif
  		}
  
-@@ -178,6 +284,9 @@ bool specStatsViewShutdown()
+ 		return true;
+@@ -178,6 +311,9 @@ bool specStatsViewShutdown()
  	}
  	specStatsViewClose();
  	specStatsButton = nullptr; // widget is owned by parent form, so will be detached / destroyed there as long as we don't keep a ref
@@ -1327,6 +1395,62 @@ index 7c346a947..fe5cd53c9 100644
  	statsOverlay = nullptr;
  	return true;
  }
+@@ -208,17 +344,55 @@ void specStatsViewCreate()
+ 			statsOverlay->psForm->attach(globalStatsForm);
+ 		}
+ 	}
++#if !defined(WZ_OS_ANDROID)
+ 	// Hide the spec stats button
+ 	if (specStatsButton)
+ 	{
+ 		specStatsButton->hide();
+ 	}
++#endif
+ }
+ 
+ SpectatorStatsView::SpectatorStatsView()
+ : W_FORM()
+ { }
+ 
++#if defined(WZ_OS_ANDROID)
++std::shared_ptr<WIDGET> SpectatorStatsView::findMouseTargetRecursive(W_CONTEXT *psContext, WIDGET_KEY key, bool wasPressed)
++{
++	if (key == WKEY_PRIMARY && wasPressed && getFormState() != FormState::MINIMIZED)
++	{
++		// Keep the minimize and close buttons clickable.
++		W_CONTEXT shiftedContext(psContext);
++		shiftedContext.mx = psContext->mx - x();
++		shiftedContext.my = psContext->my - y();
++		shiftedContext.xOffset = psContext->xOffset + x();
++		shiftedContext.yOffset = psContext->yOffset + y();
++		for (auto i = children().size(); i--;)
++		{
++			const auto& child = children()[i];
++			if (child->type != WIDG_BUTTON || !child->visible())
++			{
++				continue;
++			}
++			if (!child->geometry().contains(shiftedContext.mx, shiftedContext.my))
++			{
++				continue;
++			}
++			auto target = child->findMouseTargetRecursive(&shiftedContext, key, wasPressed);
++			if (target)
++			{
++				*psContext = shiftedContext;
++				return target;
++			}
++		}
++		// Start dragging from any other point in the panel, including the stats table.
++		return shared_from_this();
++	}
++	return W_FORM::findMouseTargetRecursive(psContext, key, wasPressed);
++}
++#endif
++
+ void SpectatorStatsView::display(int xOffset, int yOffset)
+ {
+ 	int x0 = x() + xOffset;
 diff --git a/src/terrain.cpp b/src/terrain.cpp
 index 37a5f5e15..f6cdda3c3 100644
 --- a/src/terrain.cpp
